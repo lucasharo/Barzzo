@@ -18,7 +18,7 @@ import { esquemaCadastro } from "@barzzo/validacoes";
 import { formatarTelefone, limparTelefone, traduzirErro, formatarData, urlRedirectAutenticacao } from "@barzzo/utilitarios";
 import { criarClienteSupabaseBrowser } from "@barzzo/supabase";
 import { obterRascunhoReserva, calcularDestinoAposAuth } from "@barzzo/dominio";
-import { Sparkles } from "lucide-react";
+import { KeyRound, LogIn, Sparkles, UserPlus } from "lucide-react";
 
 const URL_WEB_CLIENTE: string =
   (import.meta as unknown as { env?: Record<string, string | undefined> }).env?.VITE_WEB_URL ??
@@ -41,11 +41,13 @@ export default function PaginaCadastro() {
   const [carregando, setCarregando] = React.useState(false);
   const [erro, setErro] = React.useState<string | null>(null);
   const [sucesso, setSucesso] = React.useState<string | null>(null);
+  const [cadastroExistente, setCadastroExistente] = React.useState(false);
 
   const lidarComCadastro = async (e: React.FormEvent) => {
     e.preventDefault();
     setErro(null);
     setSucesso(null);
+    setCadastroExistente(false);
 
     const telefoneLimpo = limparTelefone(telefone);
 
@@ -69,7 +71,7 @@ export default function PaginaCadastro() {
       const destino = calcularDestinoAposAuth(retornoUrl, draft);
 
       const { data, error } = await supabase.auth.signUp({
-        email,
+        email: email.trim(),
         password: senha,
         options: {
           emailRedirectTo: urlRedirectAutenticacao(destino, URL_WEB_CLIENTE),
@@ -81,7 +83,25 @@ export default function PaginaCadastro() {
       });
 
       if (error) {
-        setErro(traduzirErro(error, "Não foi possível criar sua conta. Verifique os dados informados."));
+        const mensagemErro = error.message?.toLowerCase() ?? "";
+        const emailExistente =
+          error.code === "user_already_exists" ||
+          mensagemErro.includes("already registered") ||
+          mensagemErro.includes("already exists");
+        setCadastroExistente(emailExistente);
+        setErro(
+          emailExistente
+            ? "Já existe uma conta com este e-mail. Faça login ou use “Esqueci minha senha” para recuperar o acesso."
+            : traduzirErro(error, "Não foi possível criar sua conta. Verifique os dados informados.")
+        );
+        return;
+      }
+
+      // Com proteção contra enumeração do Supabase Auth, conta existente pode
+      // retornar sem erro, mas com identities vazio.
+      if (data.user && data.user.identities?.length === 0) {
+        setCadastroExistente(true);
+        setErro("Já existe uma conta com este e-mail. Faça login ou use “Esqueci minha senha” para recuperar o acesso.");
         return;
       }
 
@@ -93,7 +113,7 @@ export default function PaginaCadastro() {
         }
 
         const parametrosLogin = new URLSearchParams({ confirmacao: "pendente", retorno: destino });
-        navigate(`/entrar?${parametrosLogin.toString()}`, { state: { email } });
+        navigate(`/entrar?${parametrosLogin.toString()}`, { state: { email: email.trim() } });
       }
     } catch (err: unknown) {
       setErro("Ocorreu um erro ao criar a conta. Tente novamente.");
@@ -101,6 +121,8 @@ export default function PaginaCadastro() {
       setCarregando(false);
     }
   };
+
+  const urlLogin = retornoUrl ? `/entrar?retorno=${encodeURIComponent(retornoUrl)}` : "/entrar";
 
   return (
     <div className="flex-1 flex items-center justify-center py-10 px-4">
@@ -128,7 +150,33 @@ export default function PaginaCadastro() {
           <form onSubmit={lidarComCadastro} className="flex flex-col gap-4">
             {erro && (
               <Alert variante="erro">
-                <AlertDescription>{erro}</AlertDescription>
+                <div className="flex flex-col items-start gap-3">
+                  <AlertDescription>{erro}</AlertDescription>
+                  {cadastroExistente && (
+                    <div className="flex w-full flex-col gap-2">
+                      <Button
+                        type="button"
+                        variante="secundario"
+                        tamanho="md"
+                        className="w-full"
+                        leftIcon={<LogIn className="h-4 w-4" />}
+                        onClick={() => navigate(urlLogin, { state: { email: email.trim() } })}
+                      >
+                        Fazer login
+                      </Button>
+                      <Button
+                        type="button"
+                        variante="secundario"
+                        tamanho="md"
+                        className="w-full"
+                        leftIcon={<KeyRound className="h-4 w-4" />}
+                        onClick={() => navigate("/recuperar-senha", { state: { email: email.trim() } })}
+                      >
+                        Recuperar senha
+                      </Button>
+                    </div>
+                  )}
+                </div>
               </Alert>
             )}
 
@@ -223,16 +271,14 @@ export default function PaginaCadastro() {
               tamanho="md"
               carregando={carregando}
               className="w-full mt-2"
+              leftIcon={<UserPlus className="h-4 w-4" />}
             >
               Criar Conta
             </Button>
 
             <div className="text-center text-sm opacity-80 pt-2">
               Já tem uma conta?{" "}
-              <Link
-                to={retornoUrl ? `/entrar?retorno=${encodeURIComponent(retornoUrl)}` : "/entrar"}
-                className="font-semibold text-[#B45A2B] hover:underline"
-              >
+              <Link to={urlLogin} className="font-semibold text-[#B45A2B] hover:underline">
                 Fazer login
               </Link>
             </div>
