@@ -12,11 +12,12 @@ import {
   Alert,
   AlertDescription,
 } from "@barzzo/ui";
-import { esquemaLogin } from "@barzzo/validacoes";
+import { esquemaLogin, esquemaRecuperarSenha } from "@barzzo/validacoes";
 import { criarClienteSupabaseBrowser } from "@barzzo/supabase";
 import { obterMembroAtual } from "../../lib/unidade-atual";
-import { traduzirErro } from "@barzzo/utilitarios";
-import { Store, Award, LogIn } from "lucide-react";
+import { traduzirErro, urlRedirectAutenticacao } from "@barzzo/utilitarios";
+import { Store, Award, LogIn, Mail } from "lucide-react";
+import { URL_WEB_PARCEIRO } from "../../lib/api";
 
 export default function PaginaEntrarParceiro() {
   const navigate = useNavigate();
@@ -30,11 +31,52 @@ export default function PaginaEntrarParceiro() {
   const [email, setEmail] = React.useState(estadoCadastro?.email ?? "");
   const [senha, setSenha] = React.useState("");
   const [carregando, setCarregando] = React.useState(false);
+  const [reenviandoConfirmacao, setReenviandoConfirmacao] = React.useState(false);
   const [erro, setErro] = React.useState<string | null>(null);
+  const [sucessoReenvio, setSucessoReenvio] = React.useState<string | null>(null);
+
+  const lidarComReenvioConfirmacao = async () => {
+    setErro(null);
+    setSucessoReenvio(null);
+
+    const emailNormalizado = email.trim();
+    const validacaoEmail = esquemaRecuperarSenha.safeParse({ email: emailNormalizado });
+    if (!validacaoEmail.success) {
+      setErro(validacaoEmail.error.errors[0]?.message || "Informe um e-mail válido para reenviar a confirmação.");
+      return;
+    }
+
+    try {
+      setReenviandoConfirmacao(true);
+      const supabase = criarClienteSupabaseBrowser();
+      const destino = retornoUrl || "/onboarding";
+      const { error } = await supabase.auth.resend({
+        type: "signup",
+        email: emailNormalizado,
+        options: {
+          emailRedirectTo: urlRedirectAutenticacao(destino, URL_WEB_PARCEIRO),
+        },
+      });
+
+      if (error) {
+        setErro(traduzirErro(error, "Não foi possível reenviar o link de confirmação. Tente novamente mais tarde."));
+        return;
+      }
+
+      setSucessoReenvio(
+        "Se houver uma confirmação pendente para este e-mail, enviaremos um novo link. Confira também a caixa de spam."
+      );
+    } catch {
+      setErro("Não foi possível reenviar o link de confirmação. Tente novamente mais tarde.");
+    } finally {
+      setReenviandoConfirmacao(false);
+    }
+  };
 
   const lidarComLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     setErro(null);
+    setSucessoReenvio(null);
 
     const resultadoValidacao = esquemaLogin.safeParse({ email, senha });
     if (!resultadoValidacao.success) {
@@ -119,11 +161,29 @@ export default function PaginaEntrarParceiro() {
 
         <CardContent>
           {confirmacaoPendente && (
-            <Alert variante="sucesso" className="mb-4">
-              <AlertDescription>
-                Sua conta foi criada. Enviamos um e-mail de confirmação para {email || "o endereço cadastrado"}.
-                Clique no link recebido para ativar a conta e, em seguida, entre aqui com seu e-mail e senha.
-              </AlertDescription>
+            <Alert variante="info" className="mb-4">
+              <div className="flex flex-col items-start gap-3">
+                <AlertDescription>
+                  A confirmação é feita por um link enviado ao seu e-mail, não por código OTP. Informe o mesmo endereço usado no cadastro e solicite outro link se não recebeu o primeiro.
+                </AlertDescription>
+                <Button
+                  type="button"
+                  variante="secundario"
+                  tamanho="md"
+                  className="w-full"
+                  carregando={reenviandoConfirmacao}
+                  disabled={carregando}
+                  leftIcon={<Mail className="h-4 w-4" />}
+                  onClick={lidarComReenvioConfirmacao}
+                >
+                  Reenviar link de confirmação
+                </Button>
+                {sucessoReenvio && (
+                  <p role="status" aria-live="polite" className="text-sm font-medium">
+                    {sucessoReenvio}
+                  </p>
+                )}
+              </div>
             </Alert>
           )}
 
@@ -143,9 +203,12 @@ export default function PaginaEntrarParceiro() {
                 type="email"
                 placeholder={ehInfluenciador ? "seuemail@exemplo.com" : "seuemail@barbearia.com"}
                 value={email}
-                onChange={(e) => setEmail(e.target.value)}
+                onChange={(e) => {
+                  setEmail(e.target.value);
+                  setSucessoReenvio(null);
+                }}
                 autoComplete="email"
-                disabled={carregando}
+                disabled={carregando || reenviandoConfirmacao}
                 required
               />
             </div>
@@ -169,7 +232,7 @@ export default function PaginaEntrarParceiro() {
                 value={senha}
                 onChange={(e) => setSenha(e.target.value)}
                 autoComplete="current-password"
-                disabled={carregando}
+                disabled={carregando || reenviandoConfirmacao}
                 required
               />
             </div>
@@ -179,6 +242,7 @@ export default function PaginaEntrarParceiro() {
               variante="principal"
               tamanho="md"
               carregando={carregando}
+              disabled={reenviandoConfirmacao}
               className="w-full mt-2"
               leftIcon={<LogIn className="h-4 w-4" />}
             >

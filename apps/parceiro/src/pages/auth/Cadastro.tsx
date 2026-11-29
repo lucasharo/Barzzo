@@ -16,7 +16,7 @@ import {
 import { esquemaCadastro } from "@barzzo/validacoes";
 import { formatarTelefone, limparTelefone, traduzirErro, urlRedirectAutenticacao } from "@barzzo/utilitarios";
 import { criarClienteSupabaseBrowser } from "@barzzo/supabase";
-import { Store, Award, UserPlus } from "lucide-react";
+import { Store, Award, UserPlus, Mail, LogIn, KeyRound } from "lucide-react";
 import { URL_WEB_PARCEIRO } from "../../lib/api";
 
 export default function PaginaCadastroParceiro() {
@@ -33,11 +33,25 @@ export default function PaginaCadastroParceiro() {
   const [carregando, setCarregando] = React.useState(false);
   const [erro, setErro] = React.useState<string | null>(null);
   const [sucesso, setSucesso] = React.useState<string | null>(null);
+  const [limiteEnvioEmail, setLimiteEnvioEmail] = React.useState(false);
+  const [cadastroExistente, setCadastroExistente] = React.useState(false);
+
+  function abrirConfirmacao() {
+    const parametrosLogin = new URLSearchParams({
+      confirmacao: "pendente",
+      retorno: retornoUrl || "/onboarding",
+    });
+    navigate(`/entrar?${parametrosLogin.toString()}`, {
+      state: { email: email.trim(), ehInfluenciador },
+    });
+  }
 
   const lidarComCadastro = async (e: React.FormEvent) => {
     e.preventDefault();
     setErro(null);
     setSucesso(null);
+    setLimiteEnvioEmail(false);
+    setCadastroExistente(false);
 
     const telefoneLimpo = limparTelefone(telefone);
 
@@ -75,7 +89,29 @@ export default function PaginaCadastroParceiro() {
       });
 
       if (error) {
-        setErro(traduzirErro(error, "Não foi possível criar sua conta. Verifique os dados informados."));
+        const mensagemErro = error.message?.toLowerCase() ?? "";
+        const contaExistente =
+          error.code === "user_already_exists" ||
+          mensagemErro.includes("already registered");
+        setCadastroExistente(contaExistente);
+        setLimiteEnvioEmail(
+          error.code === "over_email_send_rate_limit" ||
+            mensagemErro.includes("email rate limit exceeded") ||
+            mensagemErro.includes("over_email_send_rate_limit")
+        );
+        setErro(
+          contaExistente
+            ? "Já existe uma conta com este e-mail. Faça login ou use “Esqueci minha senha” para recuperar o acesso."
+            : traduzirErro(error, "Não foi possível criar sua conta. Verifique os dados informados.")
+        );
+        return;
+      }
+
+      // Com proteção contra enumeração no Supabase Auth, um e-mail existente pode
+      // retornar um usuário sem identidades em vez de um erro explícito.
+      if (data.user && data.user.identities?.length === 0) {
+        setCadastroExistente(true);
+        setErro("Já existe uma conta com este e-mail. Faça login ou use “Esqueci minha senha” para recuperar o acesso.");
         return;
       }
 
@@ -122,9 +158,54 @@ export default function PaginaCadastroParceiro() {
 
         <CardContent>
           {erro && (
-            <Alert variante="erro" className="mb-4">
-              <AlertDescription>{erro}</AlertDescription>
-            </Alert>
+            <div className="mb-4">
+              <Alert variante="erro">
+                <div className="flex flex-col items-start gap-3">
+                  <AlertDescription>{erro}</AlertDescription>
+                  {cadastroExistente && (
+                    <div className="flex w-full flex-col gap-2">
+                      <Button
+                        type="button"
+                        variante="secundario"
+                        tamanho="md"
+                        className="w-full"
+                        leftIcon={<LogIn className="h-4 w-4" />}
+                        onClick={() => navigate(retornoUrl ? `/entrar?retorno=${encodeURIComponent(retornoUrl)}` : "/entrar", { state: { email: email.trim(), ehInfluenciador } })}
+                      >
+                        Fazer login
+                      </Button>
+                      <Button
+                        type="button"
+                        variante="secundario"
+                        tamanho="md"
+                        className="w-full"
+                        leftIcon={<KeyRound className="h-4 w-4" />}
+                        onClick={() => navigate("/recuperar-senha", { state: { email: email.trim() } })}
+                      >
+                        Recuperar senha
+                      </Button>
+                    </div>
+                  )}
+                  {limiteEnvioEmail && (
+                    <>
+                      <p className="text-sm opacity-90">
+                        A confirmação é feita por link, não por código. Se o cadastro já foi iniciado, acesse a tela de confirmação para solicitar outro envio quando o limite liberar.
+                      </p>
+                      <Button
+                        type="button"
+                        variante="secundario"
+                        tamanho="md"
+                        className="w-full"
+                        leftIcon={<Mail className="h-4 w-4" />}
+                        onClick={abrirConfirmacao}
+                      >
+                        Ir para confirmação do e-mail
+                      </Button>
+                    </>
+                  )}
+                </div>
+              </Alert>
+            </div>
           )}
 
           {sucesso && (
@@ -217,7 +298,7 @@ export default function PaginaCadastroParceiro() {
               variante="principal"
               tamanho="md"
               carregando={carregando}
-              className="w-full mt-2"
+              className="w-full mt-2 h-auto min-h-[44px] whitespace-normal py-3 leading-tight text-center"
               leftIcon={ehInfluenciador ? <Award className="h-4 w-4" /> : <UserPlus className="h-4 w-4" />}
             >
               {ehInfluenciador ? "Criar Conta de Influenciador" : "Criar Conta e Iniciar Onboarding"}

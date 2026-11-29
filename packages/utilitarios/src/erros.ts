@@ -38,11 +38,18 @@ export function traduzirErro(erro: unknown, fallback?: string): string {
     msgLower.includes("already registered") ||
     msgLower.includes("already exists")
   ) {
-    return "Este e-mail já está cadastrado na plataforma. Tente fazer login.";
+    return "Já existe uma conta com este e-mail. Faça login ou use “Esqueci minha senha” para recuperar o acesso.";
   }
 
   if (msgLower.includes("email not confirmed")) {
     return "E-mail ainda não confirmado. Por favor, verifique sua caixa de entrada.";
+  }
+
+  if (
+    msgLower.includes("over_email_send_rate_limit") ||
+    msgLower.includes("email rate limit exceeded")
+  ) {
+    return "O limite temporário de envio de e-mails foi atingido. Aguarde antes de solicitar outro e-mail.";
   }
 
   if (msgLower.includes("password should be at least")) {
@@ -123,7 +130,7 @@ export function traduzirErro(erro: unknown, fallback?: string): string {
 
   // Se já for uma mensagem em português e não contiver fragmentos em inglês
   const contemPalavrasPt =
-    /([áéíóúãõçêâô]|não|senha|email|usuário|barbearia|agendamento|serviço|campo|obrigatório)/i.test(
+    /([áéíóúãõçêâô]|não|senha|email|usuário|barbearia|agendamento|serviço|campo|obrigatório|notifica|conexão|demorou|navegador|permissão|configuração|registro|internet|verifique)/i.test(
       mensagem
     );
   const contemGramaticaInglesa =

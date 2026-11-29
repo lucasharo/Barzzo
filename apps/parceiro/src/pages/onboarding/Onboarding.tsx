@@ -208,12 +208,15 @@ export default function PaginaOnboarding() {
           p_cidade: cidade || null,
           p_estado: estado || null,
           p_cep: cep.replace(/\D/g, "") || null,
+          p_documento: documento.replace(/\D/g, "") || null,
         }
       );
 
       if (rpcError) {
         if (rpcError.message.includes("barbearias_slug_key")) {
           setErro("Este identificador (slug) já está em uso por outra barbearia.");
+        } else if (rpcError.message.includes("uq_barbearias_documento_cpf")) {
+          setErro("Já existe um cadastro com este CPF. Faça login com a conta associada ou use “Esqueci minha senha” para recuperar o acesso.");
         } else {
           setErro(traduzirErro(rpcError, "Não foi possível concluir o cadastro da barbearia."));
         }
@@ -407,7 +410,7 @@ export default function PaginaOnboarding() {
                   Identificador / URL Amigável
                 </Label>
                 <div className="flex flex-col sm:flex-row sm:items-center gap-1.5 text-sm">
-                  <span className="opacity-60 font-medium">barzzo.com/</span>
+                  <span className="opacity-60 font-medium">barzzo.io/</span>
                   <Input
                     id="slug"
                     type="text"

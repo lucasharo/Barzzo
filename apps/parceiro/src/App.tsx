@@ -11,6 +11,7 @@ import PaginaCampanhas from "./pages/campanhas/Campanhas";
 import PaginaDetalhesCliente from "./pages/clientes/Detalhes";
 import PaginaClientes from "./pages/clientes/Clientes";
 import PaginaConfiguracoesPerfil from "./pages/configuracoes/Perfil";
+import PaginaConfiguracoes from "./pages/configuracoes/Configuracoes";
 import PaginaAceitarConvite from "./pages/convite/AceitarConvite";
 import PaginaConvites from "./pages/convites/Convites";
 import PaginaJornadaEquipe from "./pages/equipe/Jornada";
@@ -64,6 +65,7 @@ export default function App() {
           <Route path="/clientes/:id" element={<PaginaDetalhesCliente />} />
           <Route path="/clientes" element={<PaginaClientes />} />
           <Route path="/configuracoes/perfil" element={<PaginaConfiguracoesPerfil />} />
+          <Route path="/configuracoes" element={<PaginaConfiguracoes />} />
           <Route path="/configuracoes/notificacoes" element={<PaginaNotificacoes />} />
           <Route path="/convite/:token" element={<PaginaAceitarConvite />} />
           <Route path="/convites" element={<PaginaConvites />} />

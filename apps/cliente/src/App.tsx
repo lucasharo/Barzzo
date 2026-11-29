@@ -10,6 +10,7 @@ import PaginaDetalhesAgendamentoCliente from "./pages/AgendamentoDetalhes";
 import PaginaAvaliacaoAtendimento from "./pages/Avaliacoes";
 import PaginaFavoritosCliente from "./pages/Favoritos";
 import PaginaNotificacoesCliente from "./pages/Notificacoes";
+import PaginaConfiguracoesCliente from "./pages/Configuracoes";
 import PaginaPerfil from "./pages/Perfil";
 import PaginaEntrar from "./pages/Entrar";
 import PaginaCadastro from "./pages/Cadastro";
@@ -44,6 +45,8 @@ export default function App() {
           <Route path="/avaliacoes/:agendamento_id" element={<PaginaAvaliacaoAtendimento />} />
           <Route path="/favoritos" element={<PaginaFavoritosCliente />} />
           <Route path="/notificacoes" element={<PaginaNotificacoesCliente />} />
+          <Route path="/configuracoes" element={<PaginaConfiguracoesCliente />} />
+          <Route path="/configuracoes/notificacoes" element={<PaginaNotificacoesCliente />} />
           <Route path="/perfil" element={<PaginaPerfil />} />
           <Route path="/entrar" element={<PaginaEntrar />} />
           <Route path="/cadastro" element={<PaginaCadastro />} />
