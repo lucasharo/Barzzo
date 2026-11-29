@@ -68,7 +68,7 @@ describe("Utilitários e Formatadores", () => {
         "E-mail ou senha incorretos. Por favor, verifique seus dados e tente novamente."
       );
       expect(traduzirErro(new Error("User already registered"))).toBe(
-        "Este e-mail já está cadastrado na plataforma. Tente fazer login."
+        "Já existe uma conta com este e-mail. Faça login ou use “Esqueci minha senha” para recuperar o acesso."
       );
       expect(traduzirErro({ message: "JWT expired" })).toBe(
         "Sua sessão expirou. Por favor, faça login novamente para continuar."

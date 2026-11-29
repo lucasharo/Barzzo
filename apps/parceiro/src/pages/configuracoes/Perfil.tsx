@@ -115,7 +115,11 @@ export default function PaginaConfiguracoesBarbearia() {
         .eq("id", barbearia.id);
 
       if (dbError) {
-        setErro(traduzirErro(dbError, "Erro ao salvar informações da barbearia."));
+        setErro(
+          dbError.message.includes("uq_barbearias_documento_cpf")
+            ? "Já existe um cadastro com este CPF. Faça login com a conta associada ou use “Esqueci minha senha” para recuperar o acesso."
+            : traduzirErro(dbError, "Erro ao salvar informações da barbearia.")
+        );
         return;
       }
 

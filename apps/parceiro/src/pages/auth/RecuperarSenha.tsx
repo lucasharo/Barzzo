@@ -1,5 +1,5 @@
 import * as React from "react";
-import { Link } from "react-router-dom";
+import { Link, useLocation } from "react-router-dom";
 import {
   Button,
   Card,
@@ -19,7 +19,8 @@ import { URL_WEB_PARCEIRO } from "../../lib/api";
 import { Store } from "lucide-react";
 
 export default function PaginaRecuperarSenhaParceiro() {
-  const [email, setEmail] = React.useState("");
+  const location = useLocation();
+  const [email, setEmail] = React.useState(() => (location.state as { email?: string } | null)?.email ?? "");
   const [carregando, setCarregando] = React.useState(false);
   const [erro, setErro] = React.useState<string | null>(null);
   const [sucesso, setSucesso] = React.useState<string | null>(null);
