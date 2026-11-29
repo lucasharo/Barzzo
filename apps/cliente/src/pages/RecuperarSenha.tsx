@@ -1,6 +1,6 @@
 
 import * as React from "react";
-import { Link } from "react-router-dom";
+import { Link, useLocation } from "react-router-dom";
 import {
   Button,
   Card,
@@ -16,6 +16,7 @@ import {
 import { esquemaRecuperarSenha } from "@barzzo/validacoes";
 import { criarClienteSupabaseBrowser } from "@barzzo/supabase";
 import { traduzirErro, urlRedirectAutenticacao } from "@barzzo/utilitarios";
+import { KeyRound } from "lucide-react";
 
 // Endereço público do Cliente na web, usado nos links de e-mail enviados a partir do app Android.
 const URL_WEB_CLIENTE: string =
@@ -23,7 +24,9 @@ const URL_WEB_CLIENTE: string =
   "https://barzzo-cliente-dev.vercel.app";
 
 export default function PaginaRecuperarSenha() {
-  const [email, setEmail] = React.useState("");
+  const location = useLocation();
+  const estadoCadastro = location.state as { email?: string } | null;
+  const [email, setEmail] = React.useState(estadoCadastro?.email ?? "");
   const [carregando, setCarregando] = React.useState(false);
   const [erro, setErro] = React.useState<string | null>(null);
   const [sucesso, setSucesso] = React.useState<string | null>(null);
@@ -108,6 +111,7 @@ export default function PaginaRecuperarSenha() {
               tamanho="md"
               carregando={carregando}
               className="w-full mt-2"
+              leftIcon={<KeyRound className="h-4 w-4" />}
             >
               Enviar link de recuperação
             </Button>
