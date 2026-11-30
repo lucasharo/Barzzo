@@ -207,7 +207,9 @@ describe("API de pagamentos do Parceiro", () => {
   it("deixa o erro ao excluir cartão visível no próprio bottom sheet", () => {
     const codigo = readFileSync(new URL("../../apps/parceiro/src/pages/assinatura/Assinatura.tsx", import.meta.url), "utf8");
     expect(codigo).toContain("{erroCartoes && <Alert variante=\"erro\" role=\"alert\"><AlertDescription>{erroCartoes}</AlertDescription></Alert>}");
-    expect(rota("remover-cartao.js")).toContain("erroMercadoPago('excluir o cartão'");
+    const api = rota("remover-cartao.js");
+    expect(api).toContain("'Content-Type': 'application/json'");
+    expect(api).toContain("erroMercadoPago('excluir o cartão'");
   });
 
   it("não agenda cobrança recorrente local", () => {

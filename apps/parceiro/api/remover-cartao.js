@@ -67,7 +67,11 @@ export default async function handler(req, res) {
 
     const response = await fetch(`${cardsUrl}/${encodeURIComponent(cardId)}`, {
       method: 'DELETE',
-      headers: { Authorization: `Bearer ${mpAccessToken}`, Accept: 'application/json' },
+      headers: {
+        Authorization: `Bearer ${mpAccessToken}`,
+        Accept: 'application/json',
+        'Content-Type': 'application/json',
+      },
     });
     if (!response.ok) {
       const details = await response.json().catch(() => ({}));
