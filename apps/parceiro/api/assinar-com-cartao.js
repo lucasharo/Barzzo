@@ -7,6 +7,7 @@ import {
   obterOuCriarClienteMercadoPago,
   payloadPontoDeInteracao,
   requisitarMercadoPago,
+  sanitizarRespostaMercadoPago,
 } from './_mercado-pago.js';
 import { aplicarCors, exigirGestorDaBarbearia, obterUrlWebhookMercadoPago } from './_seguranca.js';
 
@@ -185,7 +186,10 @@ export default async function handler(req, res) {
         });
 
         if (!pagamento.ok || pagamento.dados.status !== 'approved' || !pagamento.dados.id) {
-          return res.status(502).json({ error: erroPagamentoMP });
+          const respostaMercadoPago = sanitizarRespostaMercadoPago(pagamento.dados);
+          const diagnostico = { status_http: pagamento.status, resposta: respostaMercadoPago };
+          console.error('[Assinatura Mercado Pago] pagamento não aprovado', JSON.stringify(diagnostico));
+          return res.status(502).json({ error: erroPagamentoMP, mercado_pago: diagnostico });
         }
         referenciasIniciais = extrairReferenciasDaRede(pagamento.dados);
         paymentId = String(pagamento.dados.id);

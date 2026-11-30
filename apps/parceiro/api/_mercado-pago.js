@@ -21,6 +21,24 @@ export async function requisitarMercadoPago(caminho, accessToken, opcoes = {}) {
 
   return { ok: resposta.ok, status: resposta.status, dados };
 }
+
+const CAMPOS_SENSIVEIS_MP = new Set([
+  'access_token', 'authorization', 'card', 'card_number', 'card_token', 'client_secret',
+  'cvv', 'email', 'identification', 'payer', 'phone', 'security_code', 'token',
+  'external_reference', 'metadata',
+]);
+
+export function sanitizarRespostaMercadoPago(valor) {
+  if (Array.isArray(valor)) return valor.map(sanitizarRespostaMercadoPago);
+  if (!valor || typeof valor !== 'object') return valor;
+
+  return Object.fromEntries(
+    Object.entries(valor)
+      .filter(([chave]) => !CAMPOS_SENSIVEIS_MP.has(chave.toLowerCase()))
+      .map(([chave, conteudo]) => [chave, sanitizarRespostaMercadoPago(conteudo)])
+  );
+}
+
 export async function criarTokenDeCartaoSalvo(accessToken, cardId) {
   return requisitarMercadoPago('/v1/card_tokens', accessToken, {
     method: 'POST',

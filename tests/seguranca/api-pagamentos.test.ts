@@ -10,7 +10,7 @@ import {
   validarAssinaturaWebhookMercadoPago,
 } from "../../apps/parceiro/api/_seguranca.js";
 // @ts-expect-error utilitário JS das rotas de /api
-import { extrairReferenciasDaRede, obterEmailPagadorMercadoPago, payloadPontoDeInteracao } from "../../apps/parceiro/api/_mercado-pago.js";
+import { extrairReferenciasDaRede, obterEmailPagadorMercadoPago, payloadPontoDeInteracao, sanitizarRespostaMercadoPago } from "../../apps/parceiro/api/_mercado-pago.js";
 
 const rota = (arquivo: string) =>
   readFileSync(new URL(`../../apps/parceiro/api/${arquivo}`, import.meta.url), "utf8");
@@ -241,6 +241,23 @@ describe("API de pagamentos do Parceiro", () => {
       mercado_pago_referencia_id: "123",
       mercado_pago_network_transaction_id: "rede-1",
       mercado_pago_network_transaction_link_id: "link-1",
+    });
+  });
+
+  it("retorna diagnóstico do Mercado Pago sem expor dados de cartão ou pagador", () => {
+    expect(sanitizarRespostaMercadoPago({
+      status: "rejected",
+      status_detail: "cc_rejected_other_reason",
+      message: "Pagamento recusado",
+      token: "token-sensivel",
+      payer: { email: "pagador@example.com" },
+      card: { last_four_digits: "5682" },
+      cause: [{ code: 1234, description: "Causa técnica" }],
+    })).toEqual({
+      status: "rejected",
+      status_detail: "cc_rejected_other_reason",
+      message: "Pagamento recusado",
+      cause: [{ code: 1234, description: "Causa técnica" }],
     });
   });
 
