@@ -57,11 +57,18 @@ export function extrairReferenciasDaRede(pagamento) {
   };
 }
 
-export function payloadPontoDeInteracao({ assinaturaId, sequencia, referenciaId, networkTransactionId, networkTransactionLinkId }) {
+export function payloadPontoDeInteracao({
+  assinaturaId,
+  sequencia,
+  referenciaId,
+  networkTransactionId,
+  networkTransactionLinkId,
+  primeiraTransacao = false,
+}) {
   const dadosTransacao = {
-    first_transaction: false,
-    storage: 'stored',
-    transaction_initiator: 'merchant',
+    first_transaction: primeiraTransacao,
+    storage: primeiraTransacao ? 'store' : 'stored',
+    transaction_initiator: primeiraTransacao ? 'customer' : 'merchant',
     subscription_id: String(assinaturaId),
     subscription_sequence: { number: sequencia },
   };
