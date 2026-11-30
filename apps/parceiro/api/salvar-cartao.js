@@ -1,6 +1,6 @@
 import { createClient } from '@supabase/supabase-js';
 import { aplicarCors, exigirGestorDaBarbearia } from './_seguranca.js';
-import { criarTokenDeCartaoSalvo, obterEmailClienteMercadoPago, obterEmailPagadorMercadoPago, obterOuCriarClienteMercadoPago, requisitarMercadoPago } from './_mercado-pago.js';
+import { criarTokenDeCartaoSalvo, ehEmailTesteLegado, obterEmailClienteMercadoPago, obterEmailPagadorMercadoPago, obterOuCriarClienteMercadoPago, requisitarMercadoPago } from './_mercado-pago.js';
 import { listarCartoesMercadoPago } from './_mercado-pago-cartoes.js';
 
 export default async function handler(req, res) {
@@ -24,7 +24,14 @@ export default async function handler(req, res) {
     if (error || !barbearia) return res.status(404).json({ error: 'Barbearia não encontrada.' });
 
     let customerId = barbearia.mercado_pago_customer_id;
-    const emailClienteMP = customerId ? await obterEmailClienteMercadoPago(accessToken, customerId) : null;
+    let emailClienteMP = customerId ? await obterEmailClienteMercadoPago(accessToken, customerId) : null;
+    if (process.env.VERCEL_ENV !== 'production' && customerId && email && ehEmailTesteLegado(emailClienteMP)
+      && email.trim().toLowerCase() !== emailClienteMP.trim().toLowerCase()) {
+      const novoCliente = await obterOuCriarClienteMercadoPago(accessToken, email.trim());
+      if (!novoCliente.ok || !novoCliente.id) return res.status(502).json({ error: 'Não foi possível recriar o cofre com o e-mail válido do comprador de teste.' });
+      customerId = novoCliente.id;
+      emailClienteMP = email.trim();
+    }
     const emailInformado = process.env.VERCEL_ENV === 'production'
       ? barbearia.email || ''
       : emailClienteMP || email || barbearia.email || '';

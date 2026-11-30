@@ -10,7 +10,7 @@ import {
   validarAssinaturaWebhookMercadoPago,
 } from "../../apps/parceiro/api/_seguranca.js";
 // @ts-expect-error utilitário JS das rotas de /api
-import { extrairReferenciasDaRede, obterEmailPagadorMercadoPago, sanitizarRespostaMercadoPago } from "../../apps/parceiro/api/_mercado-pago.js";
+import { ehEmailTesteLegado, extrairReferenciasDaRede, obterEmailPagadorMercadoPago, sanitizarRespostaMercadoPago } from "../../apps/parceiro/api/_mercado-pago.js";
 
 const rota = (arquivo: string) =>
   readFileSync(new URL(`../../apps/parceiro/api/${arquivo}`, import.meta.url), "utf8");
@@ -228,15 +228,12 @@ describe("API de pagamentos do Parceiro", () => {
     });
   });
 
-  it("usa o e-mail do comprador de teste configurado fora de produção", () => {
-    const anterior = process.env.MERCADO_PAGO_TEST_PAYER_EMAIL;
-    process.env.MERCADO_PAGO_TEST_PAYER_EMAIL = "comprador-test@example.com";
-    expect(obterEmailPagadorMercadoPago("dono@barbearia.com", "barbearia-123", "preview")).toBe("comprador-test@example.com");
-    delete process.env.MERCADO_PAGO_TEST_PAYER_EMAIL;
-    expect(obterEmailPagadorMercadoPago("comprador@teste.com", "barbearia-123", "preview")).toBe("comprador@teste.com");
-    if (anterior === undefined) delete process.env.MERCADO_PAGO_TEST_PAYER_EMAIL;
-    else process.env.MERCADO_PAGO_TEST_PAYER_EMAIL = anterior;
-    expect(obterEmailPagadorMercadoPago("dono@barbearia.com", "barbearia-123", "production")).toBe("dono@barbearia.com");
+  it("usa o e-mail informado ou o e-mail real da barbearia sem fabricar usuário de teste", () => {
+    expect(obterEmailPagadorMercadoPago("comprador@teste.com", "barbearia-123")).toBe("comprador@teste.com");
+    expect(obterEmailPagadorMercadoPago("dono@barbearia.com", "barbearia-123")).toBe("dono@barbearia.com");
+    expect(obterEmailPagadorMercadoPago("", "barbearia-123")).toBeNull();
+    expect(ehEmailTesteLegado("test_payer_123@testuser.com")).toBe(true);
+    expect(ehEmailTesteLegado("comprador@teste.com")).toBe(false);
   });
 
   it("cron sem CRON_SECRET configurado ou com segredo errado é negado", () => {

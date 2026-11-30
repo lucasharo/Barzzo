@@ -44,9 +44,13 @@ export async function criarTokenDeCartaoSalvo(accessToken, cardId) {
   });
 }
 
-export function obterEmailPagadorMercadoPago(emailReal, _barbeariaId, ambiente = process.env.VERCEL_ENV) {
-  if (ambiente === 'production') return emailReal || null;
-  return process.env.MERCADO_PAGO_TEST_PAYER_EMAIL?.trim() || emailReal?.trim() || null;
+export function obterEmailPagadorMercadoPago(emailReal, _barbeariaId) {
+  const email = String(emailReal || '').trim();
+  return email || null;
+}
+
+export function ehEmailTesteLegado(email) {
+  return /^test_payer_[0-9]{1,10}@testuser\.com$/i.test(String(email || '').trim());
 }
 
 export async function obterOuCriarClienteMercadoPago(accessToken, email) {

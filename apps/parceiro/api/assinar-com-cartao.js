@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { createClient } from '@supabase/supabase-js';
 import {
   criarTokenDeCartaoSalvo,
+  ehEmailTesteLegado,
   obterEmailClienteMercadoPago,
   obterEmailPagadorMercadoPago,
   obterOuCriarClienteMercadoPago,
@@ -85,7 +86,16 @@ export default async function handler(req, res) {
     let selectedCardId = card_id || barbearia.mercado_pago_card_id;
     let brand = barbearia.mercado_pago_card_brand;
     let lastFour = barbearia.mercado_pago_card_last_four;
-    const emailClienteMP = customerId ? await obterEmailClienteMercadoPago(mpAccessToken, customerId) : null;
+    let emailClienteMP = customerId ? await obterEmailClienteMercadoPago(mpAccessToken, customerId) : null;
+    if (process.env.VERCEL_ENV !== 'production' && customerId && ehEmailTesteLegado(emailClienteMP)) {
+      if (!card_token || !payer_email) {
+        return res.status(409).json({ error: 'Esse cartão usa um e-mail de teste antigo. Cadastre novamente o cartão com o e-mail do comprador de teste do Mercado Pago.' });
+      }
+      const novoCliente = await obterOuCriarClienteMercadoPago(mpAccessToken, payer_email.trim());
+      if (!novoCliente.ok || !novoCliente.id) return res.status(502).json({ error: 'Não foi possível recriar o cofre com o e-mail válido do comprador de teste.' });
+      customerId = novoCliente.id;
+      emailClienteMP = payer_email.trim();
+    }
     const emailInformado = process.env.VERCEL_ENV === 'production'
       ? barbearia.email || ''
       : emailClienteMP || payer_email || barbearia.email || '';
