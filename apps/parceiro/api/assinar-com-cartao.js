@@ -264,7 +264,7 @@ export default async function handler(req, res) {
     const { error: erroBarbearia } = await supabase
       .from('barbearias')
       .update({
-        status_assinatura: 'ativa',
+        status_assinatura: 'ativo',
         mercado_pago_customer_id: customerId,
         mercado_pago_card_id: cardId,
         mercado_pago_card_last_four: finalLastFour,

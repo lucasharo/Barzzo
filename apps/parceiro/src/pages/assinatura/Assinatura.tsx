@@ -19,6 +19,7 @@ import { criarClienteSupabaseBrowser } from "@barzzo/supabase";
 import { obterMembroAtual } from "../../lib/unidade-atual";
 import { chamarApi } from "../../lib/api";
 import type { Barbearia, Plano, Assinatura, CicloAssinatura } from "@barzzo/tipos";
+import { verificarAcessoPlano } from "@barzzo/dominio";
 import {
   traduzirErro,
   detectarBandeiraCartao,
@@ -541,7 +542,9 @@ export default function PaginaAssinaturaParceiro() {
     );
   }
 
-  const emTrial = barbearia.status_assinatura === "trial";
+  const emTrial =
+    barbearia.status_assinatura === "trial" &&
+    verificarAcessoPlano("trial", barbearia.trial_fim).acessoPermitido;
   const ativa = barbearia.status_assinatura === "ativa" || barbearia.status_assinatura === "ativo";
   const diasRestantes = calcularDiasRestantes(assinaturaAtual?.data_fim || barbearia.trial_fim);
   const planoAtualId = assinaturaAtual?.plano_id || (emTrial ? planos.find((p) => p.identificador === "pro")?.id : null);
