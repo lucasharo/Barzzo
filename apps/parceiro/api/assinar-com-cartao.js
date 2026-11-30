@@ -106,41 +106,6 @@ export default async function handler(req, res) {
         customerId = cliente.id;
       }
 
-      if (usar_cartao_salvo && customerId && cardId) {
-        const tokenValidacao = await criarTokenDeCartaoSalvo(mpAccessToken, cardId);
-        if (!tokenValidacao.ok || !tokenValidacao.dados.id) {
-          return res.status(502).json({ error: 'Não foi possível validar o cartão principal para renovação automática.' });
-        }
-        const validacao = await requisitarMercadoPago('/v1/payments', mpAccessToken, {
-          method: 'POST',
-          headers: {
-            'X-Idempotency-Key': `BARZZO_CARD_VALIDATION_${assinaturaId}`,
-            'X-Card-Validation': 'card_validation',
-            'X-Expand-Response-Nodes': 'gateway.reference',
-          },
-          body: JSON.stringify({
-            transaction_amount: 0,
-            token: tokenValidacao.dados.id,
-            payment_method_id: barbearia.mercado_pago_card_brand || tokenValidacao.dados.payment_method_id || 'visa',
-            payer: { type: 'customer', id: customerId },
-            point_of_interaction: {
-              type: 'CREDENTIAL_ON_FILE',
-              sub_type: 'recurring',
-              transaction_data: {
-                first_transaction: true,
-                storage: 'store',
-                transaction_initiator: 'customer',
-                subscription_id: assinaturaId,
-              },
-            },
-          }),
-        });
-        if (!validacao.ok || validacao.dados.status !== 'approved') {
-          return res.status(502).json({ error: 'O Mercado Pago não validou o cartão para renovação automática.' });
-        }
-        referenciasIniciais = extrairReferenciasDaRede(validacao.dados);
-      }
-
       if (!usar_cartao_salvo && card_token) {
         const validacao = await requisitarMercadoPago('/v1/payments', mpAccessToken, {
           method: 'POST',
@@ -191,12 +156,14 @@ export default async function handler(req, res) {
         tokenPagamento = tokenResult.dados.id;
         finalBrand = tokenResult.dados.payment_method_id || finalBrand;
 
+        const iniciarCadeiaComCobranca = usar_cartao_salvo;
         const poi = payloadPontoDeInteracao({
           assinaturaId,
           sequencia: 1,
           referenciaId: referenciasIniciais.mercado_pago_referencia_id,
           networkTransactionId: referenciasIniciais.mercado_pago_network_transaction_id,
           networkTransactionLinkId: referenciasIniciais.mercado_pago_network_transaction_link_id,
+          primeiraTransacao: iniciarCadeiaComCobranca,
         });
         const pagamento = await requisitarMercadoPago('/v1/payments', mpAccessToken, {
           method: 'POST',

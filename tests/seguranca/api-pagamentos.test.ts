@@ -187,6 +187,26 @@ describe("API de pagamentos do Parceiro", () => {
     expect(codigo).not.toContain("MP_DEV_");
   });
 
+  it("inicia a recorrência com a primeira cobrança quando o cliente usa cartão salvo", () => {
+    const codigo = rota("assinar-com-cartao.js");
+    expect(codigo).toContain("criarTokenDeCartaoSalvo(mpAccessToken, cardId)");
+    expect(codigo).not.toContain("if (usar_cartao_salvo && customerId && cardId)");
+    expect(codigo).toContain("const iniciarCadeiaComCobranca = usar_cartao_salvo;");
+
+    const poi = payloadPontoDeInteracao({
+      assinaturaId: "assinatura-1",
+      sequencia: 1,
+      primeiraTransacao: true,
+    });
+    expect(poi.transaction_data).toMatchObject({
+      first_transaction: true,
+      storage: "store",
+      transaction_initiator: "customer",
+      subscription_id: "assinatura-1",
+      subscription_sequence: { number: 1 },
+    });
+  });
+
   it("cobrança recorrente usa token recém-gerado e classifica a cadeia como MIT", () => {
     const cron = rota("cron/renovar-assinaturas.js");
     expect(cron).toContain("criarTokenDeCartaoSalvo(mpAccessToken, barbearia.mercado_pago_card_id)");
