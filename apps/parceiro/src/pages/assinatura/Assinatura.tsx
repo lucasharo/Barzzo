@@ -9,6 +9,7 @@ import {
   CardDescription,
   AlertaTemporizado,
   AlertDescription,
+  Alert,
   LoadingSpinner,
   Modal,
   Input,
@@ -54,6 +55,7 @@ export default function PaginaAssinaturaParceiro() {
   const [processando, setProcessando] = React.useState(false);
   const [sucesso, setSucesso] = React.useState<string | null>(null);
   const [erro, setErro] = React.useState<string | null>(null);
+  const [erroPagamento, setErroPagamento] = React.useState<string | null>(null);
 
   // Modais
   const [planoAlvo, setPlanoAlvo] = React.useState<Plano | null>(null);
@@ -215,6 +217,7 @@ export default function PaginaAssinaturaParceiro() {
     try {
       setProcessando(true);
       setErro(null);
+      setErroPagamento(null);
       setSucesso(null);
 
       const temCartaoSalvo = barbearia.recorrencia_ativa && barbearia.mercado_pago_card_last_four;
@@ -228,14 +231,14 @@ export default function PaginaAssinaturaParceiro() {
       if (!deveUsarCartaoSalvo) {
         const validacao = validarDadosCartao();
         if (!validacao.valido) {
-          setErro(validacao.erroMsg || "Verifique os dados do cartão.");
+          setErroPagamento(validacao.erroMsg || "Verifique os dados do cartão.");
           setProcessando(false);
           return;
         }
 
         const publicKey = process.env.VITE_MERCADO_PAGO_PUBLIC_KEY;
         if (!publicKey) {
-          throw new Error("Pagamento indisponível no momento. Tente novamente mais tarde.");
+          throw new Error("A configuração do Mercado Pago não foi encontrada neste ambiente. Tente novamente mais tarde.");
         }
 
         const respToken = await fetch(`https://api.mercadopago.com/v1/card_tokens?public_key=${publicKey}`, {
@@ -292,7 +295,7 @@ export default function PaginaAssinaturaParceiro() {
       limparFormularioCartao();
       await carregarDados();
     } catch (err: any) {
-      setErro(traduzirErro(err, "Não foi possível concluir a assinatura. Verifique os dados do cartão."));
+      setErroPagamento(traduzirErro(err, "Não foi possível concluir a assinatura. Confira os dados do cartão e tente novamente."));
     } finally {
       setProcessando(false);
     }
@@ -306,18 +309,19 @@ export default function PaginaAssinaturaParceiro() {
     try {
       setProcessando(true);
       setErro(null);
+      setErroPagamento(null);
       setSucesso(null);
 
       const validacao = validarDadosCartao();
       if (!validacao.valido) {
-        setErro(validacao.erroMsg || "Verifique os dados do cartão.");
+        setErroPagamento(validacao.erroMsg || "Verifique os dados do cartão.");
         setProcessando(false);
         return;
       }
 
       const publicKey = process.env.VITE_MERCADO_PAGO_PUBLIC_KEY;
       if (!publicKey) {
-        throw new Error("Pagamento indisponível no momento. Tente novamente mais tarde.");
+        throw new Error("A configuração do Mercado Pago não foi encontrada neste ambiente. Tente novamente mais tarde.");
       }
 
       const respToken = await fetch(`https://api.mercadopago.com/v1/card_tokens?public_key=${publicKey}`, {
@@ -340,7 +344,11 @@ export default function PaginaAssinaturaParceiro() {
 
       const tokenData = await respToken.json();
       if (!respToken.ok) {
-        throw new Error(tokenData.message || "Falha ao tokenizar o cartão.");
+        throw new Error(
+          tokenData.message ||
+            tokenData.cause?.[0]?.description ||
+            "O Mercado Pago não aceitou os dados do cartão. Confira os dados e tente novamente."
+        );
       }
 
       const respSalvar = await chamarApi("/api/salvar-cartao", {
@@ -366,7 +374,7 @@ export default function PaginaAssinaturaParceiro() {
       limparFormularioCartao();
       await carregarDados();
     } catch (err: any) {
-      setErro(traduzirErro(err, "Falha ao atualizar o cartão de renovação."));
+      setErroPagamento(traduzirErro(err, "Não foi possível salvar o cartão. Confira os dados e tente novamente."));
     } finally {
       setProcessando(false);
     }
@@ -792,13 +800,22 @@ export default function PaginaAssinaturaParceiro() {
       {/* MODAL 1: Contratação / Upgrade de Plano */}
       <Modal
         aberto={modalUpgradeAberto && !!planoAlvo}
-        aoFechar={() => setModalUpgradeAberto(false)}
+        aoFechar={() => {
+          setModalUpgradeAberto(false);
+          setErroPagamento(null);
+        }}
         titulo={`Assinar ${planoAlvo?.nome || "Plano"}`}
         descricao={`Ciclo ${ciclo === "semestral" ? "Semestral" : "Mensal"} com renovação automática`}
         tamanho="md"
       >
         {planoAlvo && (
           <div className="flex flex-col gap-5">
+            {erroPagamento && (
+              <Alert variante="erro" className="p-3">
+                <AlertDescription>{erroPagamento}</AlertDescription>
+              </Alert>
+            )}
+
             {/* Demonstrativo Pró-rata */}
             <div className="p-4 rounded-xl bg-neutral-100 dark:bg-neutral-800/80 border border-neutral-200 dark:border-neutral-700 flex flex-col gap-2.5 text-xs">
               <div className="flex items-center justify-between">
@@ -995,12 +1012,21 @@ export default function PaginaAssinaturaParceiro() {
       {/* MODAL 2: Alterar Cartão de Renovação */}
       <Modal
         aberto={modalTrocarCartaoAberto}
-        aoFechar={() => setModalTrocarCartaoAberto(false)}
+        aoFechar={() => {
+          setModalTrocarCartaoAberto(false);
+          setErroPagamento(null);
+        }}
         titulo="Cadastrar Cartão de Renovação"
         descricao="O cartão cadastrado será utilizado para as futuras renovações automáticas"
         tamanho="md"
       >
         <form onSubmit={lidarComTrocarCartao} className="flex flex-col gap-4">
+          {erroPagamento && (
+            <Alert variante="erro" className="p-3">
+              <AlertDescription>{erroPagamento}</AlertDescription>
+            </Alert>
+          )}
+
           <div>
             <label className="block text-xs font-bold mb-1">Nome Impresso no Cartão</label>
             <Input

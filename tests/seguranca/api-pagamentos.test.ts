@@ -167,7 +167,9 @@ describe("API de pagamentos do Parceiro", () => {
 
   it("build do Parceiro não inclui variáveis privadas do backend no bundle", () => {
     const config = readFileSync(new URL("../../apps/parceiro/vite.config.ts", import.meta.url), "utf8");
-    expect(config).toContain('key.startsWith("VITE_") || key.startsWith("NEXT_PUBLIC_")');
+    expect(config).toContain('key.startsWith("VITE_")');
+    expect(config).toContain('key.startsWith("NEXT_PUBLIC_")');
+    expect(config).toContain('key !== "NEXT_PUBLIC_MERCADO_PAGO_PUBLIC_KEY"');
     expect(config).toContain('"process.env": JSON.stringify(publicEnv)');
     expect(config).not.toContain('"process.env": JSON.stringify(mergedEnv)');
   });

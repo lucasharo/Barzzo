@@ -36,6 +36,14 @@ export default defineConfig(({ mode }) => {
     "";
   const isVercelProduction =
     process.env.VERCEL === "1" && process.env.VERCEL_ENV === "production";
+  const isVercelPreview =
+    process.env.VERCEL === "1" && process.env.VERCEL_ENV === "preview";
+
+  if (isVercelPreview && !mergedEnv.VITE_MERCADO_PAGO_PUBLIC_KEY) {
+    throw new Error(
+      "Configure VITE_MERCADO_PAGO_PUBLIC_KEY no ambiente Preview do Vercel antes de compilar o Parceiro."
+    );
+  }
 
   if (
     isVercelProduction &&
@@ -53,7 +61,9 @@ export default defineConfig(({ mode }) => {
 
   const publicEnv = Object.fromEntries(
     Object.entries(mergedEnv).filter(([key]) =>
-      key.startsWith("VITE_") || key.startsWith("NEXT_PUBLIC_")
+      key.startsWith("VITE_") ||
+      (key.startsWith("NEXT_PUBLIC_") &&
+        key !== "NEXT_PUBLIC_MERCADO_PAGO_PUBLIC_KEY")
     )
   );
 
