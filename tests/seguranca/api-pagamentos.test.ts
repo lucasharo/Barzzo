@@ -179,6 +179,8 @@ describe("API de pagamentos do Parceiro", () => {
   it("assinatura só ativa com pagamento aprovado e nunca cria sucesso sintético", () => {
     const codigo = rota("assinar-com-cartao.js");
     expect(codigo).toContain("pagamento.dados.status !== 'approved'");
+    expect(codigo).toContain("status_assinatura: 'ativo'");
+    expect(codigo).not.toContain("status_assinatura: 'ativa'");
     expect(codigo).toContain("A assinatura não foi ativada.");
     expect(codigo).not.toContain("MP_SANDBOX_");
     expect(codigo).not.toContain("MP_TEST_");
