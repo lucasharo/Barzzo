@@ -21,6 +21,14 @@
 - O CLI recusou publicar templates customizados porque o projeto está no plano Free com provedor de e-mail padrão. As configurações de Site URL e redirects foram aplicadas separadamente. O projeto remoto permanece com seus templates atuais; os fluxos enviam explicitamente os redirects. O template padrão do Supabase usa `{{ .ConfirmationURL }}`; se o corpo atual tiver sido customizado para usar `{{ .SiteURL }}`, será necessário habilitar SMTP personalizado ou um plano que permita a edição de templates.
 - Supabase PRD ainda não existe; quando criado, configurar `Site URL=https://barzzo.io` e allowlist com os quatro domínios PRD, além dos caminhos de Auth.
 
+## Templates de autenticação no Supabase Dev (2026-11-28)
+
+- A limitação registrada em 2026-11-13 foi superada após ativar o SMTP personalizado do Resend.
+- O Supabase Dev usa o domínio verificado `dev.barzzo.io`; o rastreamento de abertura e cliques está desativado para preservar os links de autenticação.
+- Os templates de confirmação de cadastro e recuperação de senha foram atualizados no projeto remoto, com os assuntos em pt-BR e os conteúdos versionados em `supabase/templates/`.
+- Ambos preservam `{{ .ConfirmationURL }}` e os destinos atuais dos apps Cliente e Parceiro.
+- A leitura remota confirmou os assuntos e conteúdos publicados. Nenhum e-mail de teste foi enviado.
+
 ## Gates locais executados
 
 - `npm test`: passou após as alterações de Auth, 29 arquivos e 326 testes.

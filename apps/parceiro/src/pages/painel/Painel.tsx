@@ -468,8 +468,11 @@ export default function PaginaPainelParceiro() {
               Hoje
             </span>
           </div>
-          <p className="text-sm opacity-70 mt-1">
-            {barbearia.nome} • Visão em tempo real da agenda e receita de hoje
+          <p className="mt-1 text-base md:text-lg font-bold leading-tight break-words">
+            {barbearia.nome}
+          </p>
+          <p className="mt-0.5 text-xs sm:text-sm opacity-70">
+            Visão em tempo real da agenda e receita de hoje
           </p>
         </div>
 

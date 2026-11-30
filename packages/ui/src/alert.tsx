@@ -39,7 +39,7 @@ export const Alert = React.forwardRef<HTMLDivElement, AlertProps>(
         {...props}
       >
         {icones[variante]}
-        <div className="flex-1">{children}</div>
+        <div className="flex-1 min-w-0">{children}</div>
       </div>
     );
   }
@@ -64,7 +64,7 @@ export const AlertDescription = React.forwardRef<
 >(({ className, ...props }, ref) => (
   <div
     ref={ref}
-    className={cn("text-sm opacity-90 leading-relaxed", className)}
+    className={cn("min-w-0 break-words [overflow-wrap:anywhere] text-sm opacity-90 leading-relaxed", className)}
     {...props}
   />
 ));

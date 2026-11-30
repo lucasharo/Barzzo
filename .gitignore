@@ -39,3 +39,5 @@ test-results/
 # Capacitor futuro
 android/.gradle/
 ios/App/Pods/
+.vercel
+.env*

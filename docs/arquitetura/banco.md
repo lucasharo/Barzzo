@@ -62,11 +62,11 @@ notificacoes
 planos
 assinaturas
 beneficios_assinatura
-cartoes_salvos
 logs_auditoria
 
-- `cartoes_salvos`: Armazena tokens de cartão de crédito tokenizados no frontend via Mercado Pago (`token_cartao`, `ultimos_digitos`, `bandeira`, `mes_expiracao`, `ano_expiracao`, `titular_nome`). Não armazena dados sensíveis (PAN ou CVV).
-- `assinaturas`: Registra a contratação de planos com suporte a ciclos (mensal, semestral, anual). Ciclos superiores aplicam desconto proporcional progressivo e bônus de trial estendido (+30 dias no semestral). Bloqueio de regressão (downgrade) garante que planos não possam ser rebaixados durante a vigência de um ciclo ativo já quitado.
+- `assinaturas`: Registra a contratação de planos com suporte a ciclos mensal e semestral, além do ID da assinatura recorrente nativa do Mercado Pago. As faturas aprovadas atualizam o período local por webhook.
+- `assinaturas_pagamentos`: Mantém os IDs das faturas recorrentes já conciliadas para impedir duplicidade no processamento de webhooks.
+- Os cartões ficam no cofre de clientes do Mercado Pago. `barbearias` armazena o ID do cliente, o ID do cartão principal, quatro últimos dígitos, bandeira e estado da recorrência; PAN e CVV não são persistidos no Barzzo.
 
 ## Multi-tenant
 Entidades privadas devem carregar barbearia_id quando isso fortalece isolamento e RLS.

@@ -12,6 +12,11 @@ const ler = (arquivo: string) =>
   readFileSync(new URL(`../../supabase/migrations/${arquivo}`, import.meta.url), "utf8");
 const migrationBase = ler("20261024000400_filiais_plano_rede.sql");
 const migrationLimite = ler("20261024000500_limite_filiais_por_plano.sql");
+const migrationUltimaAssinatura = ler("20261127202057_alinhar_plano_unidades_ultima_assinatura.sql");
+const paginaAssinatura = readFileSync(
+  new URL("../../apps/parceiro/src/pages/assinatura/Assinatura.tsx", import.meta.url),
+  "utf8"
+);
 
 const unidade = (parcial: Partial<UnidadeUsuario>): UnidadeUsuario => ({
   id: "u1", nome: "Matriz", slug: "matriz", bairro: null, cidade: null, estado: null,
@@ -54,6 +59,21 @@ describe("Filiais por plano (banco)", () => {
   it("a situação da assinatura da matriz é propagada às filiais", () => {
     expect(migrationBase).toContain("trigger_propagar_assinatura_filiais");
     expect(migrationBase).toContain("WHERE matriz_id = NEW.id");
+  });
+
+  it("usa a assinatura ativa mais recentemente criada no perfil, na RPC e ao criar filial", () => {
+    expect(paginaAssinatura).toContain('.order("criado_em", { ascending: false })');
+
+    const criarFilial = migrationUltimaAssinatura.slice(
+      migrationUltimaAssinatura.indexOf("FUNCTION public.criar_filial(")
+    );
+    const obterUnidades = migrationUltimaAssinatura.slice(
+      migrationUltimaAssinatura.indexOf("FUNCTION public.obter_unidades_do_usuario()")
+    );
+
+    expect(criarFilial).toContain("ORDER BY a.criado_em DESC");
+    expect(obterUnidades).toContain("ORDER BY a.criado_em DESC");
+    expect(migrationUltimaAssinatura).not.toContain("ORDER BY a.data_fim DESC");
   });
 });
 

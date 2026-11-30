@@ -158,7 +158,19 @@ export default async function handler(req, res) {
     let valorCobrado = null;
 
     if (mpAccessToken) {
-      if (tipo.includes('subscription') || tipo.includes('preapproval')) {
+      if (tipo === 'subscription_authorized_payment') {
+        const respMp = await fetch(`https://api.mercadopago.com/authorized_payments/${dataId}`, {
+          headers: { Authorization: `Bearer ${mpAccessToken}` },
+        });
+        if (respMp.ok) {
+          const mpData = await respMp.json();
+          statusOficial = mpData.payment?.status || mpData.summarized || mpData.status;
+          externalRefRaw = mpData.external_reference;
+          preapprovalId = String(mpData.preapproval_id || '');
+          paymentId = mpData.payment?.id ? String(mpData.payment.id) : null;
+          valorCobrado = mpData.transaction_amount;
+        }
+      } else if (tipo.includes('subscription') || tipo.includes('preapproval')) {
         const respMp = await fetch(`https://api.mercadopago.com/preapproval/${dataId}`, {
           headers: { Authorization: `Bearer ${mpAccessToken}` },
         });
@@ -198,6 +210,12 @@ export default async function handler(req, res) {
 
     const { barbearia_id, plano_id, ciclo, valor } = extData;
 
+    // Cobranças de assinaturas nativas são reconciliadas pela notificação da fatura.
+    // O evento "payment" paralelo não deve criar uma segunda assinatura.
+    if (tipo === 'payment' && extData.assinatura_id) {
+      return res.status(200).json({ status: 'ignored', message: 'Cobrança recorrente será reconciliada pela fatura da assinatura.' });
+    }
+
     if (!barbearia_id) {
       return res.status(200).json({ status: 'processed', message: 'barbearia_id não encontrado no evento' });
     }
@@ -208,8 +226,9 @@ export default async function handler(req, res) {
         p_plano_id: plano_id,
         p_ciclo: ciclo || 'mensal',
         p_valor: Number(valor || valorCobrado || 0),
-        p_mp_payment_id: paymentId || `MP_PREAPPROVAL_${dataId}`,
-        p_mp_subscription_id: preapprovalId || dataId,
+        p_mp_payment_id: paymentId,
+        p_mp_subscription_id: preapprovalId || (tipo.includes('preapproval') ? dataId : null),
+        p_assinatura_id: extData.assinatura_id || null,
       });
 
       if (rpcErr) {
@@ -218,16 +237,21 @@ export default async function handler(req, res) {
           atualizado_em: new Date().toISOString(),
         }).eq('id', barbearia_id);
       }
-    } else if (statusOficial === 'cancelled' || statusOficial === 'paused') {
+    } else if (statusOficial === 'cancelled' || statusOficial === 'canceled' || statusOficial === 'paused') {
       await supabase.from('barbearias').update({
-        status_assinatura: 'suspenso',
+        recorrencia_ativa: false,
         atualizado_em: new Date().toISOString(),
       }).eq('id', barbearia_id);
 
       await supabase.from('assinaturas').update({
-        status: 'cancelada',
+        data_cancelamento: new Date().toISOString(),
         atualizado_em: new Date().toISOString(),
-      }).eq('barbearia_id', barbearia_id);
+      }).eq('mercado_pago_subscription_id', String(preapprovalId || dataId)).eq('status', 'ativa');
+    } else if (statusOficial === 'rejected') {
+      await supabase.from('barbearias').update({
+        status_assinatura: 'inadimplente',
+        atualizado_em: new Date().toISOString(),
+      }).eq('id', barbearia_id);
     }
 
     return res.status(200).json({ status: 'success', message: 'Webhook processado com sucesso' });
