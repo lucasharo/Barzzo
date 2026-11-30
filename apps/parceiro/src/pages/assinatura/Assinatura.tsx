@@ -233,7 +233,7 @@ export default function PaginaAssinaturaParceiro() {
           return;
         }
 
-        const publicKey = (import.meta as any).env?.VITE_MERCADO_PAGO_PUBLIC_KEY;
+        const publicKey = process.env.VITE_MERCADO_PAGO_PUBLIC_KEY;
         if (!publicKey) {
           throw new Error("Pagamento indisponível no momento. Tente novamente mais tarde.");
         }
@@ -315,7 +315,7 @@ export default function PaginaAssinaturaParceiro() {
         return;
       }
 
-      const publicKey = (import.meta as any).env?.VITE_MERCADO_PAGO_PUBLIC_KEY;
+      const publicKey = process.env.VITE_MERCADO_PAGO_PUBLIC_KEY;
       if (!publicKey) {
         throw new Error("Pagamento indisponível no momento. Tente novamente mais tarde.");
       }

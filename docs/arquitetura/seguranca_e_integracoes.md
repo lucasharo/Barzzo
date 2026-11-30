@@ -37,7 +37,7 @@ Firebase Storage não será usado.
 Mercado Pago faz parte do MVP **somente para cobrança da assinatura da barbearia**.
 
 Credenciais previstas:
-- NEXT_PUBLIC_MERCADO_PAGO_PUBLIC_KEY (ou VITE_MERCADO_PAGO_PUBLIC_KEY no parceiro)
+- VITE_MERCADO_PAGO_PUBLIC_KEY (Parceiro Vite)
 - MERCADO_PAGO_ACCESS_TOKEN
 - MERCADO_PAGO_CLIENT_ID
 - MERCADO_PAGO_CLIENT_SECRET
