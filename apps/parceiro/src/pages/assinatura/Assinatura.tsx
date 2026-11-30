@@ -31,6 +31,7 @@ import {
 import {
   CreditCard,
   Check,
+  ArrowLeft,
   ShieldCheck,
   Clock,
   Sparkles,
@@ -79,6 +80,8 @@ export default function PaginaAssinaturaParceiro() {
   const [modalCancelarAberto, setModalCancelarAberto] = React.useState(false);
   const [modalTrocarCartaoAberto, setModalTrocarCartaoAberto] = React.useState(false);
   const [usandoNovoCartaoNoUpgrade, setUsandoNovoCartaoNoUpgrade] = React.useState(false);
+  const [selecionandoCartaoParaUpgrade, setSelecionandoCartaoParaUpgrade] = React.useState(false);
+  const [cartaoUpgradeEmSelecao, setCartaoUpgradeEmSelecao] = React.useState<string | null>(null);
 
   // Campos de Cartão
   const [titularCartao, setTitularCartao] = React.useState("");
@@ -89,6 +92,8 @@ export default function PaginaAssinaturaParceiro() {
 
   // Detecção dinâmica de bandeira e formato
   const infoBandeira = React.useMemo(() => detectarBandeiraCartao(numeroCartao), [numeroCartao]);
+  const cartaoPrincipal = cartoesSalvos.find((cartao) => cartao.principal) || null;
+  const outrosCartoesSalvos = cartoesSalvos.filter((cartao) => cartao.id !== cartaoPrincipal?.id);
 
   const formatarMoeda = (val: number) =>
     new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(val || 0);
@@ -191,6 +196,7 @@ export default function PaginaAssinaturaParceiro() {
     setCvv("");
     setCpfCartao("");
     setUsandoNovoCartaoNoUpgrade(false);
+    setSelecionandoCartaoParaUpgrade(false);
   };
 
   function validarDadosCartao(): {
@@ -438,6 +444,35 @@ export default function PaginaAssinaturaParceiro() {
       setErroCartoes(traduzirErro(err, "Não foi possível definir o cartão principal."));
     } finally {
       setAcaoCartaoEmAndamento(false);
+    }
+  }
+
+  async function selecionarCartaoParaUpgrade(cartao: CartaoSalvo) {
+    if (!barbearia) return;
+    try {
+      setCartaoUpgradeEmSelecao(cartao.id);
+      setErroPagamento(null);
+      const response = await chamarApi("/api/tornar-cartao-principal", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ barbearia_id: barbearia.id, card_id: cartao.id }),
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || "Não foi possível selecionar este cartão.");
+
+      setBarbearia((atual) => atual ? {
+        ...atual,
+        mercado_pago_card_id: cartao.id,
+        mercado_pago_card_last_four: cartao.ultimos_digitos,
+        mercado_pago_card_brand: cartao.bandeira,
+        recorrencia_ativa: true,
+      } : atual);
+      setSelecionandoCartaoParaUpgrade(false);
+      await carregarCartoes();
+    } catch (err: any) {
+      setErroPagamento(traduzirErro(err, "Não foi possível selecionar este cartão."));
+    } finally {
+      setCartaoUpgradeEmSelecao(null);
     }
   }
 
@@ -943,8 +978,48 @@ export default function PaginaAssinaturaParceiro() {
               </span>
             </div>
 
-            {/* Opção de Usar Cartão Salvo */}
-            {barbearia.recorrencia_ativa && cartoesSalvos.some((cartao) => cartao.principal) && !usandoNovoCartaoNoUpgrade ? (
+            {/* Seleção de outro cartão salvo */}
+            {selecionandoCartaoParaUpgrade ? (
+              <div className="flex flex-col gap-3" aria-label="Selecionar cartão para assinatura">
+                <p className="text-sm font-semibold">Escolha outro cartão salvo</p>
+                {outrosCartoesSalvos.map((cartao) => (
+                  <Button
+                    key={cartao.id}
+                    type="button"
+                    variante="fantasma"
+                    leftIcon={<CreditCard className="h-5 w-5 text-[#B45A2B]" aria-hidden="true" />}
+                    carregando={cartaoUpgradeEmSelecao === cartao.id}
+                    disabled={Boolean(cartaoUpgradeEmSelecao)}
+                    onClick={() => void selecionarCartaoParaUpgrade(cartao)}
+                    className="w-full min-h-[56px] justify-start rounded-xl border border-[#B45A2B]/30 px-4 text-left"
+                  >
+                    {cartao.bandeira} final {cartao.ultimos_digitos}
+                  </Button>
+                ))}
+                <Button
+                  type="button"
+                  variante="principal"
+                  leftIcon={<Plus className="h-4 w-4" aria-hidden="true" />}
+                  onClick={() => {
+                    limparFormularioCartao();
+                    setUsandoNovoCartaoNoUpgrade(true);
+                  }}
+                  className="w-full"
+                >
+                  Cadastrar novo cartão
+                </Button>
+                <Button
+                  type="button"
+                  variante="fantasma"
+                  leftIcon={<ArrowLeft className="h-4 w-4" aria-hidden="true" />}
+                  onClick={() => setSelecionandoCartaoParaUpgrade(false)}
+                  className="w-full"
+                >
+                  Voltar ao cartão atual
+                </Button>
+              </div>
+            ) : barbearia.recorrencia_ativa && cartaoPrincipal && !usandoNovoCartaoNoUpgrade ? (
+              /* Cartão principal escolhido */
               <div className="flex flex-col gap-3">
                 <div className="p-3.5 rounded-xl border border-[#B45A2B]/40 bg-[#B45A2B]/5 flex items-center justify-between">
                   <div className="flex items-center gap-2.5">
@@ -960,10 +1035,18 @@ export default function PaginaAssinaturaParceiro() {
                     type="button"
                     variante="fantasma"
                     tamanho="sm"
-                    onClick={() => setUsandoNovoCartaoNoUpgrade(true)}
+                    leftIcon={<CreditCard className="h-4 w-4" aria-hidden="true" />}
+                    onClick={() => {
+                      setErroPagamento(null);
+                      if (outrosCartoesSalvos.length) {
+                        setSelecionandoCartaoParaUpgrade(true);
+                      } else {
+                        setUsandoNovoCartaoNoUpgrade(true);
+                      }
+                    }}
                     className="text-xs text-[#B45A2B] font-bold"
                   >
-                    Usar Outro Cartão
+                    Usar outro cartão
                   </Button>
                 </div>
 
@@ -971,6 +1054,7 @@ export default function PaginaAssinaturaParceiro() {
                   <Button
                     type="button"
                     variante="fantasma"
+                    leftIcon={<Ban className="h-4 w-4" aria-hidden="true" />}
                     onClick={() => setModalUpgradeAberto(false)}
                     disabled={processando}
                   >
@@ -979,6 +1063,7 @@ export default function PaginaAssinaturaParceiro() {
                   <Button
                     type="button"
                     variante="principal"
+                    leftIcon={<Lock className="h-4 w-4" aria-hidden="true" />}
                     carregando={processando}
                     disabled={processando}
                     onClick={() => lidarComConfirmarAssinaturaOuUpgrade()}
@@ -990,14 +1075,21 @@ export default function PaginaAssinaturaParceiro() {
             ) : (
               /* Formulário de Novo Cartão */
               <form onSubmit={lidarComConfirmarAssinaturaOuUpgrade} className="flex flex-col gap-4">
-                {barbearia.recorrencia_ativa && cartoesSalvos.some((cartao) => cartao.principal) && (
-                  <button
+                {barbearia.recorrencia_ativa && cartaoPrincipal && (
+                  <Button
                     type="button"
-                    onClick={() => setUsandoNovoCartaoNoUpgrade(false)}
-                    className="text-xs text-[#B45A2B] font-bold text-left underline"
+                    variante="fantasma"
+                    tamanho="sm"
+                    leftIcon={<ArrowLeft className="h-4 w-4" aria-hidden="true" />}
+                    onClick={() => {
+                      setUsandoNovoCartaoNoUpgrade(false);
+                      setSelecionandoCartaoParaUpgrade(outrosCartoesSalvos.length > 0);
+                      setErroPagamento(null);
+                    }}
+                    className="w-full justify-start text-xs text-[#B45A2B] font-bold"
                   >
-                    ← Voltar para o cartão salvo (final {barbearia.mercado_pago_card_last_four})
-                  </button>
+                    Voltar para os cartões
+                  </Button>
                 )}
 
                 <div>
@@ -1090,6 +1182,7 @@ export default function PaginaAssinaturaParceiro() {
                   <Button
                     type="button"
                     variante="fantasma"
+                    leftIcon={<Ban className="h-4 w-4" aria-hidden="true" />}
                     onClick={() => setModalUpgradeAberto(false)}
                     disabled={processando}
                   >
@@ -1098,6 +1191,7 @@ export default function PaginaAssinaturaParceiro() {
                   <Button
                     type="submit"
                     variante="principal"
+                    leftIcon={<Lock className="h-4 w-4" aria-hidden="true" />}
                     carregando={processando}
                     disabled={processando}
                   >
