@@ -13,7 +13,7 @@ if (configJson) {
     const corpo = dados.corpo || payload.notification?.body || "Você tem uma nova notificação.";
     self.registration.showNotification(titulo, {
       body: corpo,
-      icon: "/icon-192.png",
+      icon: "/icon-192.svg",
       data: { link: dados.link || null },
     });
   });

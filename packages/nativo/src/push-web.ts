@@ -301,7 +301,7 @@ export async function ouvirPushWebEmPrimeiroPlano(
     const mensagem = extrairMensagem(payload);
     void worker.showNotification(mensagem.titulo, {
       body: mensagem.corpo,
-      icon: "/icon-192.png",
+      icon: "/icon-192.svg",
       data: { link: mensagem.link },
     }).catch((erro: unknown) => {
       const codigo = erro && typeof erro === "object" && "name" in erro ? String(erro.name) : "erro desconhecido";
