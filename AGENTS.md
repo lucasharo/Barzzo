@@ -205,6 +205,7 @@ Regras críticas:
 - webhooks e pagamentos devem ser autenticados/validados conforme o provedor;
 - nenhum segredo real no Git.
 - Antes de declarar que falta acesso ou pedir credenciais, verifique os `.env.local` da raiz e do app relevante para localizar acessos já configurados. Use-os somente para a operação autorizada e confira que pertencem ao projeto e ambiente corretos.
+- **Ambiente das credenciais locais:** todos os segredos e chaves armazenados nos arquivos `.env.local` do Barzzo são credenciais de DEV. Nunca classifique uma credencial como produção pelo prefixo (`APP_USR-`, `TEST-` ou outro), nem faça teste de cobrança de produção com base nessa inferência. Para determinar o ambiente, use a origem/configuração explícita da credencial no ambiente correspondente; não revele o valor do segredo.
 - Nunca mostre valores de `.env.local` em saídas, mensagens, logs ou commits. Carregue credenciais apenas no processo que precisa delas e não copie valores para arquivos versionados.
 
 ## 10. UX/UI
