@@ -9,7 +9,7 @@ export default async function handler(req, res) {
   }
 
   try {
-    const { barbearia_id, card_token, email, last_four, brand, expiration } = req.body || {};
+    const { barbearia_id, card_token, email, last_four, brand } = req.body || {};
 
     if (!barbearia_id || !card_token) {
       return res.status(400).json({ error: 'barbearia_id e card_token são obrigatórios' });
@@ -31,7 +31,7 @@ export default async function handler(req, res) {
     // 1. Obter dados da barbearia
     const { data: barbearia, error: errBarb } = await supabase
       .from('barbearias')
-      .select('id, email, mercado_pago_customer_id')
+      .select('id, email, mercado_pago_customer_id, mercado_pago_card_id')
       .eq('id', barbearia_id)
       .single();
 
@@ -40,59 +40,60 @@ export default async function handler(req, res) {
     }
 
     let customerId = barbearia.mercado_pago_customer_id;
-    let cardId = 'CARD_' + Date.now();
-    let finalLastFour = last_four || '****';
-    let finalBrand = brand || 'cartão';
     const emailPagador = email || barbearia.email || 'contato@barzzo.com.br';
 
-    // 2. Tentar vincular no cofre do Mercado Pago (se aplicável)
-    try {
-      if (!customerId) {
-        const respCustomer = await fetch('https://api.mercadopago.com/v1/customers', {
-          method: 'POST',
-          headers: {
-            Authorization: `Bearer ${mpAccessToken}`,
-            'Content-Type': 'application/json',
-          },
-          body: JSON.stringify({ email: emailPagador }),
-        });
-
-        const customerData = await respCustomer.json();
-        if (respCustomer.ok && customerData.id) {
-          customerId = customerData.id;
-        }
+    // Não confirma o cadastro até o cartão existir de fato no cofre do Mercado Pago.
+    if (!customerId) {
+      const respCustomer = await fetch('https://api.mercadopago.com/v1/customers', {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${mpAccessToken}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: emailPagador }),
+      });
+      const customerData = await respCustomer.json();
+      if (!respCustomer.ok || !customerData.id) {
+        return res.status(502).json({ error: customerData.message || 'Não foi possível criar o cadastro seguro no Mercado Pago.' });
       }
-
-      if (customerId) {
-        const respCard = await fetch(`https://api.mercadopago.com/v1/customers/${customerId}/cards`, {
-          method: 'POST',
-          headers: {
-            Authorization: `Bearer ${mpAccessToken}`,
-            'Content-Type': 'application/json',
-          },
-          body: JSON.stringify({ token: card_token }),
-        });
-
-        const cardData = await respCard.json();
-        if (respCard.ok && cardData.id) {
-          cardId = cardData.id;
-          finalLastFour = cardData.last_four_digits || finalLastFour;
-          finalBrand = cardData.payment_method?.id || finalBrand;
-        }
-      }
-    } catch (e) {
-      console.warn('[Mercado Pago Vault Warning]:', e.message);
+      customerId = customerData.id;
     }
+
+    let currentCardIsReal = false;
+    if (barbearia.mercado_pago_card_id) {
+      const respCards = await fetch(`https://api.mercadopago.com/v1/customers/${customerId}/cards`, {
+        headers: { Authorization: `Bearer ${mpAccessToken}` },
+      });
+      const cardsData = await respCards.json();
+      if (!respCards.ok || !Array.isArray(cardsData)) {
+        return res.status(502).json({ error: cardsData.message || 'Não foi possível confirmar o cartão principal atual.' });
+      }
+      currentCardIsReal = cardsData.some((card) => String(card.id) === String(barbearia.mercado_pago_card_id));
+    }
+
+    const respCard = await fetch(`https://api.mercadopago.com/v1/customers/${customerId}/cards`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${mpAccessToken}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ token: card_token }),
+    });
+    const cardData = await respCard.json();
+    if (!respCard.ok || !cardData.id) {
+      return res.status(502).json({ error: cardData.message || 'O Mercado Pago não conseguiu salvar este cartão. Confira os dados e tente novamente.' });
+    }
+
+    const cardId = String(cardData.id);
+    const finalLastFour = cardData.last_four_digits || last_four || null;
+    const finalBrand = cardData.payment_method?.id || brand || 'Cartão';
+    const firstCardIsPrimary = !currentCardIsReal;
 
     // 3. Atualizar registro da barbearia no Supabase
     const { error: errUpdate } = await supabase
       .from('barbearias')
       .update({
         mercado_pago_customer_id: customerId,
-        mercado_pago_card_id: cardId,
-        mercado_pago_card_last_four: finalLastFour,
-        mercado_pago_card_brand: finalBrand,
-        recorrencia_ativa: true,
+        ...(firstCardIsPrimary ? {
+          mercado_pago_card_id: cardId,
+          mercado_pago_card_last_four: finalLastFour,
+          mercado_pago_card_brand: finalBrand,
+          recorrencia_ativa: true,
+        } : {}),
         atualizado_em: new Date().toISOString(),
       })
       .eq('id', barbearia_id);
@@ -107,7 +108,8 @@ export default async function handler(req, res) {
       card_id: cardId,
       last_four: finalLastFour,
       brand: finalBrand,
-      recorrencia_ativa: true,
+      principal: firstCardIsPrimary,
+      recorrencia_ativa: firstCardIsPrimary,
     });
   } catch (err) {
     return res.status(500).json({ error: err.message || 'Erro ao salvar cartão para renovação automática' });
