@@ -100,7 +100,6 @@ export default defineConfig(({ mode }) => {
           { route: "/api/tornar-cartao-principal", file: "./api/tornar-cartao-principal.js" },
           { route: "/api/cancelar-assinatura", file: "./api/cancelar-assinatura.js" },
           { route: "/api/remover-cartao", file: "./api/remover-cartao.js" },
-          { route: "/api/criar-preferencia", file: "./api/criar-preferencia.js" },
         ];
 
         const match = endpoints.find((e) => req.url?.startsWith(e.route));
@@ -193,6 +192,7 @@ export default defineConfig(({ mode }) => {
     },
     envPrefix: ["VITE_"],
     define: {
+      "import.meta.env.VITE_MP_PUBLIC_KEY": JSON.stringify(mergedEnv.VITE_MERCADO_PAGO_PUBLIC_KEY || ""),
       "__BARZZO_APP_ID__": JSON.stringify("parceiro"),
       "process.env.NEXT_PUBLIC_SUPABASE_URL": JSON.stringify(supabaseUrl),
       "process.env.NEXT_PUBLIC_SUPABASE_CHAVE_PUBLICA": JSON.stringify(supabaseKey),
@@ -211,7 +211,7 @@ export default defineConfig(({ mode }) => {
       ],
     },
     server: {
-      port: 3002,
+      port: Number(process.env.PORT || 3002),
       host: true,
       watch: {
         usePolling: true,

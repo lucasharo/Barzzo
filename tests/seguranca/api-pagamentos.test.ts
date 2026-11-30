@@ -10,7 +10,7 @@ import {
   validarAssinaturaWebhookMercadoPago,
 } from "../../apps/parceiro/api/_seguranca.js";
 // @ts-expect-error utilitário JS das rotas de /api
-import { extrairReferenciasDaRede, obterEmailPagadorMercadoPago, payloadPontoDeInteracao, sanitizarRespostaMercadoPago } from "../../apps/parceiro/api/_mercado-pago.js";
+import { extrairReferenciasDaRede, obterEmailPagadorMercadoPago, sanitizarRespostaMercadoPago } from "../../apps/parceiro/api/_mercado-pago.js";
 
 const rota = (arquivo: string) =>
   readFileSync(new URL(`../../apps/parceiro/api/${arquivo}`, import.meta.url), "utf8");
@@ -49,7 +49,6 @@ describe("API de pagamentos do Parceiro", () => {
       "salvar-cartao.js",
       "cancelar-assinatura.js",
       "remover-cartao.js",
-      "criar-preferencia.js",
       "verificar-assinatura.js",
     ]) {
       const codigo = rota(arquivo);
@@ -59,18 +58,17 @@ describe("API de pagamentos do Parceiro", () => {
   });
 
   it("rotas de cron exigem o segredo", () => {
-    for (const arquivo of ["cron/renovar-assinaturas.js", "cron/alertas-assinatura.js"]) {
+    for (const arquivo of ["cron/alertas-assinatura.js"]) {
       expect(rota(arquivo), arquivo).toContain("exigirSegredoDeCron(req, res)");
     }
   });
 
-  it("verificar-assinatura só ativa o plano com pagamento aprovado e conferido no Mercado Pago", () => {
+  it("verificar-assinatura informa o estado persistido sem confiar em retorno do checkout", () => {
     const codigo = rota("verificar-assinatura.js");
-    expect(codigo).toContain("api.mercadopago.com/v1/payments/");
-    expect(codigo).toContain("pagamento.status === 'approved'");
-    expect(codigo).toContain("referencia.barbearia_id === barbearia_id");
-    expect(codigo).toContain("referencia.plano_id === plano_id");
-    expect(codigo).not.toContain("MP_SYNC_RETURN");
+    expect(codigo).toContain(".from('assinaturas')");
+    expect(codigo).toContain("assinatura?.status === 'ativa'");
+    expect(codigo).not.toContain("payment_id");
+    expect(codigo).not.toContain("api.mercadopago.com/v1/payments/");
   });
 
   it("sem token, com token inválido ou sem vínculo de gestor a chamada é negada", async () => {
@@ -176,61 +174,30 @@ describe("API de pagamentos do Parceiro", () => {
     expect(config).not.toContain('"process.env": JSON.stringify(mergedEnv)');
   });
 
-  it("assinatura só ativa com pagamento aprovado e nunca cria sucesso sintético", () => {
+  it("assinatura recorrente só ativa após resposta autorizada da API de Assinaturas", () => {
     const codigo = rota("assinar-com-cartao.js");
-    expect(codigo).toContain("pagamento.dados.status !== 'approved'");
+    expect(codigo).toContain("preapproval.dados.status !== 'authorized'");
+    expect(codigo).toContain("fetch('https://api.mercadopago.com/preapproval'");
     expect(codigo).toContain("status_assinatura: 'ativo'");
     expect(codigo).not.toContain("status_assinatura: 'ativa'");
-    expect(codigo).toContain("A assinatura não foi ativada.");
+    expect(codigo).not.toContain("/v1/payments");
     expect(codigo).not.toContain("MP_SANDBOX_");
     expect(codigo).not.toContain("MP_TEST_");
     expect(codigo).not.toContain("MP_DEV_");
   });
 
-  it("inicia a recorrência com a primeira cobrança quando o cliente usa cartão salvo", () => {
+  it("cria assinatura recorrente nativa usando token efêmero do cartão salvo", () => {
     const codigo = rota("assinar-com-cartao.js");
-    expect(codigo).toContain("criarTokenDeCartaoSalvo(mpAccessToken, cardId)");
-    expect(codigo).not.toContain("if (usar_cartao_salvo && customerId && cardId)");
-    expect(codigo).toContain("const iniciarCadeiaComCobranca = usar_cartao_salvo;");
-
-    const poi = payloadPontoDeInteracao({
-      assinaturaId: "assinatura-1",
-      sequencia: 1,
-      primeiraTransacao: true,
-    });
-    expect(poi.transaction_data).toMatchObject({
-      first_transaction: true,
-      storage: "store",
-      transaction_initiator: "customer",
-      subscription_id: "assinatura-1",
-      subscription_sequence: { number: 1 },
-    });
+    expect(codigo).toContain("criarTokenDeCartaoSalvo(mpAccessToken, selectedCardId)");
+    expect(codigo).toContain("card_token_id: token.dados.id");
+    expect(codigo).toContain("frequency_type: 'months'");
+    expect(codigo).toContain("status: 'authorized'");
   });
 
-  it("cobrança recorrente usa token recém-gerado e classifica a cadeia como MIT", () => {
-    const cron = rota("cron/renovar-assinaturas.js");
-    expect(cron).toContain("criarTokenDeCartaoSalvo(mpAccessToken, barbearia.mercado_pago_card_id)");
-    expect(cron).toContain("payment.dados.status !== 'approved'");
-    const poi = payloadPontoDeInteracao({
-      assinaturaId: "assinatura-1",
-      sequencia: 2,
-      referenciaId: "pagamento-1",
-      networkTransactionId: "rede-1",
-      networkTransactionLinkId: "link-1",
-    });
-    expect(poi).toEqual({
-      type: "CREDENTIAL_ON_FILE",
-      sub_type: "recurring",
-      transaction_data: {
-        first_transaction: false,
-        storage: "stored",
-        transaction_initiator: "merchant",
-        subscription_id: "assinatura-1",
-        subscription_sequence: { number: 2 },
-        network_data: { transaction_id: "rede-1", transaction_link_id: "link-1" },
-        reference: { id: "pagamento-1" },
-      },
-    });
+  it("não agenda cobrança recorrente local", () => {
+    const config = readFileSync(new URL("../../apps/parceiro/vercel.json", import.meta.url), "utf8");
+    expect(config).not.toContain("renovar-assinaturas");
+    expect(() => rota("cron/renovar-assinaturas.js")).toThrow();
   });
 
   it("extrai e preserva as referências retornadas pelo Mercado Pago", () => {
@@ -261,11 +228,14 @@ describe("API de pagamentos do Parceiro", () => {
     });
   });
 
-  it("usa e-mail de pagador de teste por barbearia fora de produção", () => {
-    const teste = obterEmailPagadorMercadoPago("dono@barbearia.com", "barbearia-123", "preview");
-    expect(teste).toMatch(/^test_payer_[0-9]{1,10}@testuser\.com$/);
-    expect(obterEmailPagadorMercadoPago("dono@barbearia.com", "barbearia-123", "preview")).toBe(teste);
-    expect(obterEmailPagadorMercadoPago("dono@barbearia.com", "barbearia-456", "preview")).not.toBe(teste);
+  it("usa o e-mail do comprador de teste configurado fora de produção", () => {
+    const anterior = process.env.MERCADO_PAGO_TEST_PAYER_EMAIL;
+    process.env.MERCADO_PAGO_TEST_PAYER_EMAIL = "comprador-test@example.com";
+    expect(obterEmailPagadorMercadoPago("dono@barbearia.com", "barbearia-123", "preview")).toBe("comprador-test@example.com");
+    delete process.env.MERCADO_PAGO_TEST_PAYER_EMAIL;
+    expect(obterEmailPagadorMercadoPago("comprador@teste.com", "barbearia-123", "preview")).toBe("comprador@teste.com");
+    if (anterior === undefined) delete process.env.MERCADO_PAGO_TEST_PAYER_EMAIL;
+    else process.env.MERCADO_PAGO_TEST_PAYER_EMAIL = anterior;
     expect(obterEmailPagadorMercadoPago("dono@barbearia.com", "barbearia-123", "production")).toBe("dono@barbearia.com");
   });
 

@@ -1,5 +1,3 @@
-import { createHash } from 'node:crypto';
-
 const API_MP = 'https://api.mercadopago.com';
 
 export async function requisitarMercadoPago(caminho, accessToken, opcoes = {}) {
@@ -46,11 +44,9 @@ export async function criarTokenDeCartaoSalvo(accessToken, cardId) {
   });
 }
 
-export function obterEmailPagadorMercadoPago(emailReal, barbeariaId, ambiente = process.env.VERCEL_ENV) {
-  if (ambiente === 'production') return emailReal;
-  const digest = createHash('sha256').update(String(barbeariaId)).digest('hex').slice(0, 16);
-  const numero = (BigInt(`0x${digest}`) % 10_000_000_000n).toString().padStart(10, '0');
-  return `test_payer_${numero}@testuser.com`;
+export function obterEmailPagadorMercadoPago(emailReal, _barbeariaId, ambiente = process.env.VERCEL_ENV) {
+  if (ambiente === 'production') return emailReal || null;
+  return process.env.MERCADO_PAGO_TEST_PAYER_EMAIL?.trim() || emailReal?.trim() || null;
 }
 
 export async function obterOuCriarClienteMercadoPago(accessToken, email) {
@@ -64,6 +60,11 @@ export async function obterOuCriarClienteMercadoPago(accessToken, email) {
   const clienteExistente = busca.dados.results?.find((cliente) => cliente.email === email);
   if (busca.ok && clienteExistente?.id) return { ok: true, id: String(clienteExistente.id) };
   return { ok: false };
+}
+
+export async function obterEmailClienteMercadoPago(accessToken, customerId) {
+  const cliente = await requisitarMercadoPago(`/v1/customers/${encodeURIComponent(customerId)}`, accessToken);
+  return cliente.ok ? cliente.dados.email || null : null;
 }
 
 export function extrairReferenciasDaRede(pagamento) {

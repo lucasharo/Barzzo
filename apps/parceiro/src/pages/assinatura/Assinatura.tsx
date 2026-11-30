@@ -12,9 +12,8 @@ import {
   Alert,
   LoadingSpinner,
   Modal,
-  Input,
-  InputMascarado,
 } from "@barzzo/ui";
+import { MercadoPagoCardForm } from "../../components/MercadoPagoCardForm";
 import { criarClienteSupabaseBrowser } from "@barzzo/supabase";
 import { obterMembroAtual } from "../../lib/unidade-atual";
 import { chamarApi } from "../../lib/api";
@@ -22,10 +21,6 @@ import type { Barbearia, Plano, Assinatura, CicloAssinatura } from "@barzzo/tipo
 import { verificarAcessoPlano } from "@barzzo/dominio";
 import {
   traduzirErro,
-  detectarBandeiraCartao,
-  formatarNumeroCartao,
-  formatarValidadeCartao,
-  formatarCpf,
   formatarData,
 } from "@barzzo/utilitarios";
 import {
@@ -84,14 +79,6 @@ export default function PaginaAssinaturaParceiro() {
   const [cartaoUpgradeEmSelecao, setCartaoUpgradeEmSelecao] = React.useState<string | null>(null);
 
   // Campos de Cartão
-  const [titularCartao, setTitularCartao] = React.useState("");
-  const [numeroCartao, setNumeroCartao] = React.useState("");
-  const [validadeCartao, setValidadeCartao] = React.useState("");
-  const [cvv, setCvv] = React.useState("");
-  const [cpfCartao, setCpfCartao] = React.useState("");
-
-  // Detecção dinâmica de bandeira e formato
-  const infoBandeira = React.useMemo(() => detectarBandeiraCartao(numeroCartao), [numeroCartao]);
   const cartaoPrincipal = cartoesSalvos.find((cartao) => cartao.principal) || null;
   const outrosCartoesSalvos = cartoesSalvos.filter((cartao) => cartao.id !== cartaoPrincipal?.id);
 
@@ -190,73 +177,12 @@ export default function PaginaAssinaturaParceiro() {
   }, [barbearia?.id, carregarCartoes]);
 
   const limparFormularioCartao = () => {
-    setTitularCartao("");
-    setNumeroCartao("");
-    setValidadeCartao("");
-    setCvv("");
-    setCpfCartao("");
     setUsandoNovoCartaoNoUpgrade(false);
     setSelecionandoCartaoParaUpgrade(false);
   };
 
-  function validarDadosCartao(): {
-    valido: boolean;
-    erroMsg?: string;
-    numLimpo?: string;
-    mes?: number;
-    ano?: number;
-    cvvLimpo?: string;
-    cpfLimpo?: string;
-  } {
-    const numLimpo = numeroCartao.replace(/\D/g, "");
-    const cvvLimpo = cvv.replace(/\D/g, "");
-    const cpfLimpo = cpfCartao.replace(/\D/g, "");
-
-    if (!titularCartao.trim() || titularCartao.trim().length < 3) {
-      return { valido: false, erroMsg: "Informe o nome impresso no cartão." };
-    }
-
-    if (numLimpo.length < 13 || numLimpo.length > 19) {
-      return {
-        valido: false,
-        erroMsg: `Número de cartão inválido. O cartão ${infoBandeira.nome} possui ${infoBandeira.tamanhoMaximo} dígitos.`,
-      };
-    }
-
-    const [mesStr, anoStr] = validadeCartao.split("/");
-    const mes = Number(mesStr);
-    const ano = Number(anoStr?.length === 2 ? `20${anoStr}` : anoStr);
-    const anoAtual = new Date().getFullYear();
-    const mesAtual = new Date().getMonth() + 1;
-
-    if (!mes || mes < 1 || mes > 12 || !ano || ano < anoAtual || (ano === anoAtual && mes < mesAtual)) {
-      return { valido: false, erroMsg: "Informe uma data de validade (MM/AA) válida e futura." };
-    }
-
-    if (cvvLimpo.length !== infoBandeira.tamanhoCvv) {
-      return {
-        valido: false,
-        erroMsg: `O código de segurança (CVV) para cartões ${infoBandeira.nome} deve ter exatamente ${infoBandeira.tamanhoCvv} dígitos.`,
-      };
-    }
-
-    if (cpfLimpo.length !== 11) {
-      return { valido: false, erroMsg: "Informe um CPF válido com 11 dígitos." };
-    }
-
-    return {
-      valido: true,
-      numLimpo,
-      mes,
-      ano,
-      cvvLimpo,
-      cpfLimpo,
-    };
-  }
-
   // 1. Ação para Assinar ou Fazer Upgrade com Cartão
-  async function lidarComConfirmarAssinaturaOuUpgrade(e?: React.FormEvent) {
-    if (e) e.preventDefault();
+  async function lidarComConfirmarAssinaturaOuUpgrade(cardToken?: string, payerEmail?: string) {
     if (!barbearia || !planoAlvo) return;
 
     try {
@@ -265,68 +191,16 @@ export default function PaginaAssinaturaParceiro() {
       setErroPagamento(null);
       setSucesso(null);
 
-      const temCartaoSalvo = barbearia.recorrencia_ativa && cartoesSalvos.some((cartao) => cartao.principal);
-      const deveUsarCartaoSalvo = temCartaoSalvo && !usandoNovoCartaoNoUpgrade;
-
-      let cardToken = null;
-      let lastFour = null;
-      let brand = null;
-
-      // Se precisar de novo cartão, validar e tokenizar no Mercado Pago
-      if (!deveUsarCartaoSalvo) {
-        const validacao = validarDadosCartao();
-        if (!validacao.valido) {
-          setErroPagamento(validacao.erroMsg || "Verifique os dados do cartão.");
-          setProcessando(false);
-          return;
-        }
-
-        const publicKey = process.env.VITE_MERCADO_PAGO_PUBLIC_KEY;
-        if (!publicKey) {
-          throw new Error("A configuração do Mercado Pago não foi encontrada neste ambiente. Tente novamente mais tarde.");
-        }
-
-        const respToken = await fetch(`https://api.mercadopago.com/v1/card_tokens?public_key=${publicKey}`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            card_number: validacao.numLimpo,
-            expiration_month: validacao.mes,
-            expiration_year: validacao.ano,
-            security_code: validacao.cvvLimpo,
-            cardholder: {
-              name: titularCartao.toUpperCase().trim(),
-              identification: {
-                type: "CPF",
-                number: validacao.cpfLimpo,
-              },
-            },
-          }),
-        });
-
-        const tokenData = await respToken.json();
-        if (!respToken.ok) {
-          throw new Error(tokenData.message || tokenData.cause?.[0]?.description || "Falha ao validar o cartão no Mercado Pago.");
-        }
-
-        cardToken = tokenData.id;
-        lastFour = tokenData.last_four_digits;
-        brand = tokenData.payment_method?.id || infoBandeira.id;
-      }
-
-      // Enviar para o backend unificado /api/assinar-com-cartao
       const resp = await chamarApi("/api/assinar-com-cartao", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           barbearia_id: barbearia.id,
-          plano_id: planoAlvo.id,
+          plano_identificador: planoAlvo.identificador,
           ciclo,
-          usar_cartao_salvo: deveUsarCartaoSalvo,
           card_token: cardToken,
-          email: barbearia.email,
-          last_four: lastFour,
-          brand: brand,
+          card_id: cardToken ? undefined : cartaoPrincipal?.id,
+          payer_email: payerEmail,
         }),
       });
 
@@ -339,6 +213,7 @@ export default function PaginaAssinaturaParceiro() {
       setModalUpgradeAberto(false);
       limparFormularioCartao();
       await carregarDados();
+      await carregarCartoes();
     } catch (err: any) {
       setErroPagamento(traduzirErro(err, "Não foi possível concluir a assinatura. Confira os dados do cartão e tente novamente."));
     } finally {
@@ -347,8 +222,7 @@ export default function PaginaAssinaturaParceiro() {
   }
 
   // 2. Ação para Salvar/Trocar Cartão de Renovação
-  async function lidarComTrocarCartao(e: React.FormEvent) {
-    e.preventDefault();
+  async function lidarComTrocarCartao(cardToken: string, paymentMethodId: string, payerEmail: string) {
     if (!barbearia) return;
 
     try {
@@ -357,54 +231,14 @@ export default function PaginaAssinaturaParceiro() {
       setErroPagamento(null);
       setSucesso(null);
 
-      const validacao = validarDadosCartao();
-      if (!validacao.valido) {
-        setErroPagamento(validacao.erroMsg || "Verifique os dados do cartão.");
-        setProcessando(false);
-        return;
-      }
-
-      const publicKey = process.env.VITE_MERCADO_PAGO_PUBLIC_KEY;
-      if (!publicKey) {
-        throw new Error("A configuração do Mercado Pago não foi encontrada neste ambiente. Tente novamente mais tarde.");
-      }
-
-      const respToken = await fetch(`https://api.mercadopago.com/v1/card_tokens?public_key=${publicKey}`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          card_number: validacao.numLimpo,
-          expiration_month: validacao.mes,
-          expiration_year: validacao.ano,
-          security_code: validacao.cvvLimpo,
-          cardholder: {
-            name: titularCartao.toUpperCase().trim(),
-            identification: {
-              type: "CPF",
-              number: validacao.cpfLimpo,
-            },
-          },
-        }),
-      });
-
-      const tokenData = await respToken.json();
-      if (!respToken.ok) {
-        throw new Error(
-          tokenData.message ||
-            tokenData.cause?.[0]?.description ||
-            "O Mercado Pago não aceitou os dados do cartão. Confira os dados e tente novamente."
-        );
-      }
-
       const respSalvar = await chamarApi("/api/salvar-cartao", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           barbearia_id: barbearia.id,
-          card_token: tokenData.id,
-          email: barbearia.email,
-          last_four: tokenData.last_four_digits || validacao.numLimpo?.slice(-4),
-          brand: tokenData.payment_method?.id || infoBandeira.id,
+          card_token: cardToken,
+          email: payerEmail || barbearia.email,
+          brand: paymentMethodId,
         }),
       });
 
@@ -465,9 +299,10 @@ export default function PaginaAssinaturaParceiro() {
         mercado_pago_card_id: cartao.id,
         mercado_pago_card_last_four: cartao.ultimos_digitos,
         mercado_pago_card_brand: cartao.bandeira,
-        recorrencia_ativa: true,
+        recorrencia_ativa: Boolean(atual.recorrencia_ativa),
       } : atual);
       setSelecionandoCartaoParaUpgrade(false);
+      await carregarDados();
       await carregarCartoes();
     } catch (err: any) {
       setErroPagamento(traduzirErro(err, "Não foi possível selecionar este cartão."));
@@ -586,7 +421,6 @@ export default function PaginaAssinaturaParceiro() {
   const planoAtual = planos.find((p) => p.id === planoAtualId);
   const ordemAtual = planoAtual?.ordem ?? 0;
 
-  // Cálculo de Pró-rata para o modal de Upgrade/Assinatura
   const precoNovoPlano = planoAlvo
     ? ciclo === "semestral"
       ? planoAlvo.preco_semestral
@@ -602,10 +436,10 @@ export default function PaginaAssinaturaParceiro() {
       Math.max(0, Number((valorDiario * diasRestantes).toFixed(2)))
     );
   }
-  const valorFinalACobrar = Math.max(0, Number((precoNovoPlano - creditoRestante).toFixed(2)));
+  const valorFinalACobrar = Math.max(0.01, Number((precoNovoPlano - creditoRestante).toFixed(2)));
 
   return (
-    <div className="flex flex-col gap-8 pb-12 max-w-5xl mx-auto">
+    <div data-mp-subscriptions-page="without-plan-authorized" className="flex flex-col gap-8 pb-12 max-w-5xl mx-auto">
       {erro && (
         <AlertaTemporizado variante="erro" duracaoMs={6000} aoExpirar={() => setErro(null)}>
           <AlertDescription>{erro}</AlertDescription>
@@ -952,29 +786,29 @@ export default function PaginaAssinaturaParceiro() {
               </Alert>
             )}
 
-            {/* Demonstrativo Pró-rata */}
+            {/* Demonstrativo da cobrança inicial e das próximas renovações */}
             <div className="p-4 rounded-xl bg-neutral-100 dark:bg-neutral-800/80 border border-neutral-200 dark:border-neutral-700 flex flex-col gap-2.5 text-xs">
               <div className="flex items-center justify-between">
-                <span>Valor do Novo Plano ({ciclo}):</span>
+                <span>Valor integral do ciclo ({ciclo}):</span>
                 <span className="font-semibold">{formatarMoeda(precoNovoPlano)}</span>
               </div>
 
               {creditoRestante > 0 && (
                 <div className="flex items-center justify-between text-[#16A34A] font-medium">
-                  <span>Desconto proporcional ({diasRestantes} dias restantes):</span>
+                  <span>Crédito proporcional do plano atual:</span>
                   <span>- {formatarMoeda(creditoRestante)}</span>
                 </div>
               )}
 
               <div className="pt-2 border-t border-neutral-200 dark:border-neutral-700 flex items-center justify-between text-sm">
-                <strong className="font-bold">Total a Pagar Hoje:</strong>
+                <strong className="font-bold">Cobrança inicial:</strong>
                 <strong className="text-base font-extrabold text-[#B45A2B]">
                   {formatarMoeda(valorFinalACobrar)}
                 </strong>
               </div>
 
               <span className="text-[11px] opacity-60 text-right block">
-                Inicia novo ciclo cheio de {ciclo === "semestral" ? "180" : "30"} dias a partir de hoje.
+                Depois, o Mercado Pago renova pelo valor integral a cada {ciclo === "semestral" ? "6 meses" : "mês"}.
               </span>
             </div>
 
@@ -1018,7 +852,7 @@ export default function PaginaAssinaturaParceiro() {
                   Voltar ao cartão atual
                 </Button>
               </div>
-            ) : barbearia.recorrencia_ativa && cartaoPrincipal && !usandoNovoCartaoNoUpgrade ? (
+            ) : cartaoPrincipal && !usandoNovoCartaoNoUpgrade ? (
               /* Cartão principal escolhido */
               <div className="flex flex-col gap-3">
                 <div className="p-3.5 rounded-xl border border-[#B45A2B]/40 bg-[#B45A2B]/5 flex items-center justify-between">
@@ -1074,8 +908,8 @@ export default function PaginaAssinaturaParceiro() {
               </div>
             ) : (
               /* Formulário de Novo Cartão */
-              <form onSubmit={lidarComConfirmarAssinaturaOuUpgrade} className="flex flex-col gap-4">
-                {barbearia.recorrencia_ativa && cartaoPrincipal && (
+              <div className="flex flex-col gap-4">
+                {cartaoPrincipal && (
                   <Button
                     type="button"
                     variante="fantasma"
@@ -1091,114 +925,16 @@ export default function PaginaAssinaturaParceiro() {
                     Voltar para os cartões
                   </Button>
                 )}
-
-                <div>
-                  <label className="block text-xs font-bold mb-1">Nome Impresso no Cartão</label>
-                  <Input
-                    type="text"
-                    placeholder="NOME COMO ESTÁ NO CARTÃO"
-                    value={titularCartao}
-                    onChange={(e) => setTitularCartao(e.target.value)}
-                    required
-                  />
-                </div>
-
-                <div>
-                  <div className="flex items-center justify-between mb-1">
-                    <label htmlFor="numeroCartaoUpgrade" className="block text-xs font-bold">Número do Cartão</label>
-                    {infoBandeira.id !== "outros" && (
-                      <span className="text-[10px] uppercase font-bold tracking-wider px-2 py-0.5 rounded bg-[#B45A2B]/10 text-[#B45A2B] border border-[#B45A2B]/20 animate-in fade-in">
-                        {infoBandeira.nome}
-                      </span>
-                    )}
-                  </div>
-                  <InputMascarado
-                    id="numeroCartaoUpgrade"
-                    type="text"
-                    placeholder={
-                      infoBandeira.id === "amex"
-                        ? "0000 000000 00000"
-                        : infoBandeira.id === "diners"
-                        ? "0000 000000 0000"
-                        : "0000 0000 0000 0000"
-                    }
-                    maxLength={infoBandeira.id === "amex" ? 17 : infoBandeira.id === "diners" ? 16 : 19}
-                    value={numeroCartao}
-                    mascara={formatarNumeroCartao}
-                    onChangeValor={setNumeroCartao}
-                    required
-                  />
-                </div>
-
-                <div className="grid grid-cols-2 gap-3">
-                  <div>
-                    <label htmlFor="validadeCartaoUpgrade" className="block text-xs font-bold mb-1">Validade (MM/AA)</label>
-                    <InputMascarado
-                      id="validadeCartaoUpgrade"
-                      type="text"
-                      placeholder="11/30"
-                      maxLength={5}
-                      value={validadeCartao}
-                      mascara={formatarValidadeCartao}
-                      onChangeValor={setValidadeCartao}
-                      required
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-xs font-bold mb-1">
-                      CVV ({infoBandeira.tamanhoCvv} dígitos)
-                    </label>
-                    <Input
-                      type="text"
-                      placeholder={infoBandeira.tamanhoCvv === 4 ? "1234" : "123"}
-                      maxLength={infoBandeira.tamanhoCvv}
-                      value={cvv}
-                      onChange={(e) => setCvv(e.target.value.replace(/\D/g, "").slice(0, infoBandeira.tamanhoCvv))}
-                      required
-                    />
-                  </div>
-                </div>
-
-                <div>
-                  <label htmlFor="cpfCartaoUpgrade" className="block text-xs font-bold mb-1">CPF do Titular</label>
-                  <InputMascarado
-                    id="cpfCartaoUpgrade"
-                    type="text"
-                    placeholder="000.000.000-00"
-                    maxLength={14}
-                    value={cpfCartao}
-                    mascara={formatarCpf}
-                    onChangeValor={setCpfCartao}
-                    required
-                  />
-                </div>
-
-                <div className="flex items-center gap-2 p-2.5 bg-neutral-100 dark:bg-neutral-800 rounded-lg text-xs opacity-75">
-                  <Lock className="h-4 w-4 text-[#B45A2B] shrink-0" />
-                  <span>Tokenização bancária de ponta a ponta.</span>
-                </div>
-
-                <div className="flex items-center justify-end gap-2 pt-3 border-t border-neutral-200 dark:border-neutral-800">
-                  <Button
-                    type="button"
-                    variante="fantasma"
-                    leftIcon={<Ban className="h-4 w-4" aria-hidden="true" />}
-                    onClick={() => setModalUpgradeAberto(false)}
-                    disabled={processando}
-                  >
-                    Cancelar
-                  </Button>
-                  <Button
-                    type="submit"
-                    variante="principal"
-                    leftIcon={<Lock className="h-4 w-4" aria-hidden="true" />}
-                    carregando={processando}
-                    disabled={processando}
-                  >
-                    Pagar e Ativar ({formatarMoeda(valorFinalACobrar)})
-                  </Button>
-                </div>
-              </form>
+                {erroPagamento && <Alert variante="erro" className="p-3"><AlertDescription>{erroPagamento}</AlertDescription></Alert>}
+                <MercadoPagoCardForm
+                  idPrefix="assinatura-card"
+                  amount={valorFinalACobrar}
+                  loading={processando}
+                  submitLabel={`Assinar e ativar ${formatarMoeda(valorFinalACobrar)}`}
+                  onToken={(token, _paymentMethodId, payerEmail) => lidarComConfirmarAssinaturaOuUpgrade(token, payerEmail)}
+                  onCancel={() => setModalUpgradeAberto(false)}
+                />
+              </div>
             )}
           </div>
         )}
@@ -1280,118 +1016,15 @@ export default function PaginaAssinaturaParceiro() {
         tamanho="md"
         posicao="responsivo"
       >
-        <form onSubmit={lidarComTrocarCartao} className="flex flex-col gap-4">
-          {erroPagamento && (
-            <Alert variante="erro" className="p-3">
-              <AlertDescription>{erroPagamento}</AlertDescription>
-            </Alert>
-          )}
-
-          <div>
-            <label className="block text-xs font-bold mb-1">Nome Impresso no Cartão</label>
-            <Input
-              type="text"
-              placeholder="NOME COMO ESTÁ NO CARTÃO"
-              value={titularCartao}
-              onChange={(e) => setTitularCartao(e.target.value)}
-              required
-            />
-          </div>
-
-          <div>
-            <div className="flex items-center justify-between mb-1">
-              <label htmlFor="numeroCartaoTroca" className="block text-xs font-bold">Número do Cartão</label>
-              {infoBandeira.id !== "outros" && (
-                <span className="text-[10px] uppercase font-bold tracking-wider px-2 py-0.5 rounded bg-[#B45A2B]/10 text-[#B45A2B] border border-[#B45A2B]/20 animate-in fade-in">
-                  {infoBandeira.nome}
-                </span>
-              )}
-            </div>
-            <InputMascarado
-              id="numeroCartaoTroca"
-              type="text"
-              placeholder={
-                infoBandeira.id === "amex"
-                  ? "0000 000000 00000"
-                  : infoBandeira.id === "diners"
-                  ? "0000 000000 0000"
-                  : "0000 0000 0000 0000"
-              }
-              maxLength={infoBandeira.id === "amex" ? 17 : infoBandeira.id === "diners" ? 16 : 19}
-              value={numeroCartao}
-              mascara={formatarNumeroCartao}
-              onChangeValor={setNumeroCartao}
-              required
-            />
-          </div>
-
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label htmlFor="validadeCartaoTroca" className="block text-xs font-bold mb-1">Validade (MM/AA)</label>
-              <InputMascarado
-                id="validadeCartaoTroca"
-                type="text"
-                placeholder="11/30"
-                maxLength={5}
-                value={validadeCartao}
-                mascara={formatarValidadeCartao}
-                onChangeValor={setValidadeCartao}
-                required
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-bold mb-1">
-                CVV ({infoBandeira.tamanhoCvv} dígitos)
-              </label>
-              <Input
-                type="text"
-                placeholder={infoBandeira.tamanhoCvv === 4 ? "1234" : "123"}
-                maxLength={infoBandeira.tamanhoCvv}
-                value={cvv}
-                onChange={(e) => setCvv(e.target.value.replace(/\D/g, "").slice(0, infoBandeira.tamanhoCvv))}
-                required
-              />
-            </div>
-          </div>
-
-          <div>
-            <label htmlFor="cpfCartaoTroca" className="block text-xs font-bold mb-1">CPF do Titular</label>
-            <InputMascarado
-              id="cpfCartaoTroca"
-              type="text"
-              placeholder="000.000.000-00"
-              maxLength={14}
-              value={cpfCartao}
-              mascara={formatarCpf}
-              onChangeValor={setCpfCartao}
-              required
-            />
-          </div>
-
-          <div className="flex items-center gap-2 p-2.5 bg-neutral-100 dark:bg-neutral-800 rounded-lg text-xs opacity-75">
-            <Lock className="h-4 w-4 text-[#B45A2B] shrink-0" />
-            <span>Nenhum valor será cobrado agora. O cartão fica salvo para o término do plano.</span>
-          </div>
-
-          <div className="flex items-center justify-end gap-2 pt-3 border-t border-neutral-200 dark:border-neutral-800">
-            <Button
-              type="button"
-              variante="fantasma"
-              onClick={() => setModalTrocarCartaoAberto(false)}
-              disabled={processando}
-            >
-              Cancelar
-            </Button>
-            <Button
-              type="submit"
-              variante="principal"
-              carregando={processando}
-              disabled={processando}
-            >
-              Salvar Cartão
-            </Button>
-          </div>
-        </form>
+        {erroPagamento && <Alert variante="erro" className="mb-4 p-3"><AlertDescription>{erroPagamento}</AlertDescription></Alert>}
+        <MercadoPagoCardForm
+          idPrefix="salvar-card"
+          amount={0.01}
+          loading={processando}
+          submitLabel="Salvar cartão"
+          onToken={(token, paymentMethodId, payerEmail) => lidarComTrocarCartao(token, paymentMethodId, payerEmail)}
+          onCancel={() => setModalTrocarCartaoAberto(false)}
+        />
       </Modal>
 
       {/* MODAL 3: Confirmação de Cancelamento */}

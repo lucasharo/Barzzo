@@ -223,7 +223,19 @@ serve(async (req: Request) => {
     }
 
     if (mpAccessToken) {
-      if (tipo.includes("preapproval") || tipo.includes("subscription")) {
+      if (tipo === "subscription_authorized_payment") {
+        const respMp = await fetch(`https://api.mercadopago.com/authorized_payments/${dataId}`, {
+          headers: { Authorization: `Bearer ${mpAccessToken}` },
+        });
+        if (respMp.ok) {
+          const mpData = await respMp.json();
+          statusOficial = mpData.payment?.status || mpData.summarized || mpData.status;
+          externalRefRaw = String(mpData.external_reference || "");
+          preapprovalId = String(mpData.preapproval_id || "");
+          paymentId = mpData.payment?.id ? String(mpData.payment.id) : null;
+          valorCobrado = mpData.transaction_amount ? Number(mpData.transaction_amount) : null;
+        }
+      } else if (tipo.includes("preapproval") || tipo.includes("subscription")) {
         const respMp = await fetch(`https://api.mercadopago.com/preapproval/${dataId}`, {
           headers: { Authorization: `Bearer ${mpAccessToken}` },
         });
@@ -259,12 +271,14 @@ serve(async (req: Request) => {
     let planoId: string | null = null;
     let ciclo: string = "mensal";
     let valor: number = valorCobrado || 0;
+    let assinaturaId: string | null = null;
 
     try {
       const parsed = JSON.parse(externalRefRaw);
       barbeariaId = parsed.barbearia_id || parsed.barbeariaId || null;
       planoId = parsed.plano_id || parsed.planoId || null;
       ciclo = parsed.ciclo || "mensal";
+      assinaturaId = parsed.assinatura_id || null;
       if (parsed.valor) valor = Number(parsed.valor);
     } catch {
       if (externalRefRaw.length === 36) {
@@ -279,6 +293,13 @@ serve(async (req: Request) => {
       );
     }
 
+    if (tipo === "payment" && assinaturaId) {
+      return new Response(
+        JSON.stringify({ status: "ignored", message: "Cobrança nativa será conciliada pelo evento da fatura." }),
+        { status: 200, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+      );
+    }
+
     // Processamento do status no banco de dados
     if (statusOficial === "authorized" || statusOficial === "approved") {
       const { error: rpcErr } = await supabase.rpc("processar_confirmacao_pagamento_assinatura", {
@@ -286,8 +307,9 @@ serve(async (req: Request) => {
         p_plano_id: planoId,
         p_ciclo: ciclo,
         p_valor: valor,
-        p_mp_payment_id: paymentId || `MP_PAGAMENTO_${dataId}`,
+        p_mp_payment_id: paymentId,
         p_mp_subscription_id: preapprovalId || (tipo.includes("preapproval") ? String(dataId) : null),
+        p_assinatura_id: assinaturaId,
       });
 
       if (rpcErr) {
@@ -299,11 +321,11 @@ serve(async (req: Request) => {
           })
           .eq("id", barbeariaId);
       }
-    } else if (statusOficial === "cancelled" || statusOficial === "paused") {
+    } else if (statusOficial === "cancelled" || statusOficial === "canceled" || statusOficial === "paused") {
       await supabase
         .from("barbearias")
         .update({
-          status_assinatura: "suspenso",
+          recorrencia_ativa: false,
           atualizado_em: new Date().toISOString(),
         })
         .eq("id", barbeariaId);
@@ -311,10 +333,16 @@ serve(async (req: Request) => {
       await supabase
         .from("assinaturas")
         .update({
-          status: "cancelada",
+          data_cancelamento: new Date().toISOString(),
           atualizado_em: new Date().toISOString(),
         })
-        .eq("barbearia_id", barbeariaId);
+        .eq("mercado_pago_subscription_id", String(preapprovalId || dataId))
+        .eq("status", "ativa");
+    } else if (statusOficial === "rejected") {
+      await supabase.from("barbearias").update({
+        status_assinatura: "inadimplente",
+        atualizado_em: new Date().toISOString(),
+      }).eq("id", barbeariaId);
     }
 
     return new Response(
