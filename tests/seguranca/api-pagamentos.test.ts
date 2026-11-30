@@ -9,6 +9,8 @@ import {
   obterUrlWebhookMercadoPago,
   validarAssinaturaWebhookMercadoPago,
 } from "../../apps/parceiro/api/_seguranca.js";
+// @ts-expect-error utilitário JS das rotas de /api
+import { extrairReferenciasDaRede, obterEmailPagadorMercadoPago, payloadPontoDeInteracao } from "../../apps/parceiro/api/_mercado-pago.js";
 
 const rota = (arquivo: string) =>
   readFileSync(new URL(`../../apps/parceiro/api/${arquivo}`, import.meta.url), "utf8");
@@ -174,11 +176,58 @@ describe("API de pagamentos do Parceiro", () => {
     expect(config).not.toContain('"process.env": JSON.stringify(mergedEnv)');
   });
 
-  it("produção não ativa assinatura sem pagamento aprovado pelo Mercado Pago", () => {
+  it("assinatura só ativa com pagamento aprovado e nunca cria sucesso sintético", () => {
     const codigo = rota("assinar-com-cartao.js");
-    expect(codigo).toContain("paymentData.status === 'approved'");
-    expect(codigo).toContain("process.env.VERCEL_ENV === 'production'");
+    expect(codigo).toContain("pagamento.dados.status !== 'approved'");
     expect(codigo).toContain("A assinatura não foi ativada.");
+    expect(codigo).not.toContain("MP_SANDBOX_");
+    expect(codigo).not.toContain("MP_TEST_");
+    expect(codigo).not.toContain("MP_DEV_");
+  });
+
+  it("cobrança recorrente usa token recém-gerado e classifica a cadeia como MIT", () => {
+    const cron = rota("cron/renovar-assinaturas.js");
+    expect(cron).toContain("criarTokenDeCartaoSalvo(mpAccessToken, barbearia.mercado_pago_card_id)");
+    expect(cron).toContain("payment.dados.status !== 'approved'");
+    const poi = payloadPontoDeInteracao({
+      assinaturaId: "assinatura-1",
+      sequencia: 2,
+      referenciaId: "pagamento-1",
+      networkTransactionId: "rede-1",
+      networkTransactionLinkId: "link-1",
+    });
+    expect(poi).toEqual({
+      type: "CREDENTIAL_ON_FILE",
+      sub_type: "recurring",
+      transaction_data: {
+        first_transaction: false,
+        storage: "stored",
+        transaction_initiator: "merchant",
+        subscription_id: "assinatura-1",
+        subscription_sequence: { number: 2 },
+        network_data: { transaction_id: "rede-1", transaction_link_id: "link-1" },
+        reference: { id: "pagamento-1" },
+      },
+    });
+  });
+
+  it("extrai e preserva as referências retornadas pelo Mercado Pago", () => {
+    expect(extrairReferenciasDaRede({
+      id: 123,
+      expanded: { gateway: { reference: { network_transaction_id: "rede-1", network_transaction_link_id: "link-1" } } },
+    })).toEqual({
+      mercado_pago_referencia_id: "123",
+      mercado_pago_network_transaction_id: "rede-1",
+      mercado_pago_network_transaction_link_id: "link-1",
+    });
+  });
+
+  it("usa e-mail de pagador de teste por barbearia fora de produção", () => {
+    const teste = obterEmailPagadorMercadoPago("dono@barbearia.com", "barbearia-123", "preview");
+    expect(teste).toMatch(/^test_payer_[0-9]{1,10}@testuser\.com$/);
+    expect(obterEmailPagadorMercadoPago("dono@barbearia.com", "barbearia-123", "preview")).toBe(teste);
+    expect(obterEmailPagadorMercadoPago("dono@barbearia.com", "barbearia-456", "preview")).not.toBe(teste);
+    expect(obterEmailPagadorMercadoPago("dono@barbearia.com", "barbearia-123", "production")).toBe("dono@barbearia.com");
   });
 
   it("cron sem CRON_SECRET configurado ou com segredo errado é negado", () => {

@@ -1,6 +1,8 @@
+import { randomUUID } from 'node:crypto';
 import { createClient } from '@supabase/supabase-js';
 import { aplicarCors, exigirGestorDaBarbearia } from './_seguranca.js';
 import { listarCartoesMercadoPago } from './_mercado-pago-cartoes.js';
+import { criarTokenDeCartaoSalvo, extrairReferenciasDaRede, requisitarMercadoPago } from './_mercado-pago.js';
 
 export default async function handler(req, res) {
   if (aplicarCors(req, res)) return;
@@ -26,6 +28,50 @@ export default async function handler(req, res) {
     const cartao = cartoes.find((item) => String(item.id) === String(cardId));
     if (!cartao) return res.status(404).json({ error: 'Esse cartão não está mais salvo no Mercado Pago.' });
 
+    const { data: assinaturaAtiva, error: erroAssinatura } = await supabase.from('assinaturas')
+      .select('id, mercado_pago_subscription_id')
+      .eq('barbearia_id', barbeariaId)
+      .eq('status', 'ativa')
+      .order('criado_em', { ascending: false })
+      .limit(1)
+      .maybeSingle();
+    if (erroAssinatura) throw erroAssinatura;
+
+    let referenciasValidacao = null;
+    if (assinaturaAtiva) {
+      const assinaturaId = assinaturaAtiva.mercado_pago_subscription_id || assinaturaAtiva.id;
+      const token = await criarTokenDeCartaoSalvo(mpAccessToken, cartao.id);
+      if (!token.ok || !token.dados.id) return res.status(502).json({ error: 'Não foi possível validar o cartão para renovação automática.' });
+      const validacao = await requisitarMercadoPago('/v1/payments', mpAccessToken, {
+        method: 'POST',
+        headers: {
+          'X-Idempotency-Key': `BARZZO_PRIMARY_CARD_${randomUUID()}`,
+          'X-Card-Validation': 'card_validation',
+          'X-Expand-Response-Nodes': 'gateway.reference',
+        },
+        body: JSON.stringify({
+          transaction_amount: 0,
+          token: token.dados.id,
+          payment_method_id: cartao.payment_method?.id || 'visa',
+          payer: { type: 'customer', id: barbearia.mercado_pago_customer_id },
+          point_of_interaction: {
+            type: 'CREDENTIAL_ON_FILE',
+            sub_type: 'recurring',
+            transaction_data: {
+              first_transaction: true,
+              storage: 'store',
+              transaction_initiator: 'customer',
+              subscription_id: String(assinaturaId),
+            },
+          },
+        }),
+      });
+      if (!validacao.ok || validacao.dados.status !== 'approved') {
+        return res.status(502).json({ error: 'O Mercado Pago não validou o cartão para renovação automática.' });
+      }
+      referenciasValidacao = extrairReferenciasDaRede(validacao.dados);
+    }
+
     const { error } = await supabase.from('barbearias').update({
       mercado_pago_card_id: String(cartao.id),
       mercado_pago_card_last_four: cartao.last_four_digits || null,
@@ -34,6 +80,16 @@ export default async function handler(req, res) {
       atualizado_em: new Date().toISOString(),
     }).eq('id', barbeariaId);
     if (error) throw new Error(`Não foi possível definir o cartão principal: ${error.message}`);
+
+    if (assinaturaAtiva && referenciasValidacao) {
+      const { error: erroRefs } = await supabase.from('assinaturas').update({
+        mercado_pago_subscription_id: assinaturaAtiva.mercado_pago_subscription_id || assinaturaAtiva.id,
+        ...referenciasValidacao,
+        mercado_pago_subscription_sequence: 0,
+        atualizado_em: new Date().toISOString(),
+      }).eq('id', assinaturaAtiva.id);
+      if (erroRefs) throw new Error('Cartão definido como principal, mas a referência de renovação não foi atualizada.');
+    }
 
     return res.status(200).json({ sucesso: true });
   } catch (error) {

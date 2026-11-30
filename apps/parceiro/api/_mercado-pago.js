@@ -1,0 +1,78 @@
+import { createHash } from 'node:crypto';
+
+const API_MP = 'https://api.mercadopago.com';
+
+export async function requisitarMercadoPago(caminho, accessToken, opcoes = {}) {
+  const resposta = await fetch(`${API_MP}${caminho}`, {
+    ...opcoes,
+    headers: {
+      Authorization: `Bearer ${accessToken}`,
+      'Content-Type': 'application/json',
+      ...(opcoes.headers || {}),
+    },
+  });
+
+  let dados = {};
+  try {
+    dados = await resposta.json();
+  } catch {
+    dados = {};
+  }
+
+  return { ok: resposta.ok, status: resposta.status, dados };
+}
+export async function criarTokenDeCartaoSalvo(accessToken, cardId) {
+  return requisitarMercadoPago('/v1/card_tokens', accessToken, {
+    method: 'POST',
+    body: JSON.stringify({ card_id: String(cardId) }),
+  });
+}
+
+export function obterEmailPagadorMercadoPago(emailReal, barbeariaId, ambiente = process.env.VERCEL_ENV) {
+  if (ambiente === 'production') return emailReal;
+  const digest = createHash('sha256').update(String(barbeariaId)).digest('hex').slice(0, 16);
+  const numero = (BigInt(`0x${digest}`) % 10_000_000_000n).toString().padStart(10, '0');
+  return `test_payer_${numero}@testuser.com`;
+}
+
+export async function obterOuCriarClienteMercadoPago(accessToken, email) {
+  const criado = await requisitarMercadoPago('/v1/customers', accessToken, {
+    method: 'POST',
+    body: JSON.stringify({ email }),
+  });
+  if (criado.ok && criado.dados.id) return { ok: true, id: String(criado.dados.id) };
+
+  const busca = await requisitarMercadoPago(`/v1/customers/search?email=${encodeURIComponent(email)}`, accessToken);
+  const clienteExistente = busca.dados.results?.find((cliente) => cliente.email === email);
+  if (busca.ok && clienteExistente?.id) return { ok: true, id: String(clienteExistente.id) };
+  return { ok: false };
+}
+
+export function extrairReferenciasDaRede(pagamento) {
+  const referencia = pagamento?.expanded?.gateway?.reference || {};
+  return {
+    mercado_pago_referencia_id: pagamento?.id ? String(pagamento.id) : null,
+    mercado_pago_network_transaction_id: referencia.network_transaction_id || null,
+    mercado_pago_network_transaction_link_id: referencia.network_transaction_link_id || null,
+  };
+}
+
+export function payloadPontoDeInteracao({ assinaturaId, sequencia, referenciaId, networkTransactionId, networkTransactionLinkId }) {
+  const dadosTransacao = {
+    first_transaction: false,
+    storage: 'stored',
+    transaction_initiator: 'merchant',
+    subscription_id: String(assinaturaId),
+    subscription_sequence: { number: sequencia },
+  };
+
+  if (networkTransactionId) {
+    dadosTransacao.network_data = { transaction_id: networkTransactionId };
+    if (networkTransactionLinkId) {
+      dadosTransacao.network_data.transaction_link_id = networkTransactionLinkId;
+    }
+  }
+  if (referenciaId) dadosTransacao.reference = { id: String(referenciaId) };
+
+  return { type: 'CREDENTIAL_ON_FILE', sub_type: 'recurring', transaction_data: dadosTransacao };
+}
