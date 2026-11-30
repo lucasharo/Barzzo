@@ -189,7 +189,7 @@ export default defineConfig(({ mode }) => {
     build: {
       outDir: "dist",
     },
-    envPrefix: ["VITE_", "NEXT_PUBLIC_"],
+    envPrefix: ["VITE_"],
     define: {
       "__BARZZO_APP_ID__": JSON.stringify("parceiro"),
       "process.env.NEXT_PUBLIC_SUPABASE_URL": JSON.stringify(supabaseUrl),
