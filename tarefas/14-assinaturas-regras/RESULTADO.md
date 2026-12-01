@@ -1,5 +1,15 @@
 # Task 14: Resultado
 
+## Cartão: decisão de 2026-12-01 (aprovada pelo PO)
+
+- Contratação, upgrade e troca de plano usam sempre cartão digitado (token de uso único, com CVV).
+- Cartão salvo removido: o Mercado Pago não aceita cartão salvo para criar assinatura nesse fluxo (CC_VAL_433 nos testes; a documentação só descreve token gerado no formulário).
+- Tela mostra só o cartão da renovação (bandeira e últimos dígitos).
+- Novo botão **Trocar cartão** da renovação: `PUT /preapproval/{id}` com `card_token_id`, sem cobrança (`api/trocar-cartao-renovacao.js`).
+- Removidas: `listar-cartoes`, `salvar-cartao`, `remover-cartao`, `tornar-cartao-principal` e o componente de cartão salvo.
+- Helper `api/_cartao-assinatura.js` descobre o cartão associado com novas consultas (o Mercado Pago associa de forma assíncrona).
+- Testes: 355 aprovados, typecheck, lint e build aprovados. Ainda não publicado.
+
 ## Etapa 2 (cartão), 2026-12-01
 
 Implementada e **publicada no DEV** com autorização do PO (migration `20261201160000`, função `mercadopago-webhook` e app pela `release/init`).

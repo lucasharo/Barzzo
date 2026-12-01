@@ -95,11 +95,8 @@ export default defineConfig(({ mode }) => {
       server.middlewares.use(async (req: any, res: any, next: any) => {
         const endpoints = [
           { route: "/api/assinar-com-cartao", file: "./api/assinar-com-cartao.js" },
-          { route: "/api/salvar-cartao", file: "./api/salvar-cartao.js" },
-          { route: "/api/listar-cartoes", file: "./api/listar-cartoes.js" },
-          { route: "/api/tornar-cartao-principal", file: "./api/tornar-cartao-principal.js" },
+          { route: "/api/trocar-cartao-renovacao", file: "./api/trocar-cartao-renovacao.js" },
           { route: "/api/cancelar-assinatura", file: "./api/cancelar-assinatura.js" },
-          { route: "/api/remover-cartao", file: "./api/remover-cartao.js" },
         ];
 
         const match = endpoints.find((e) => req.url?.startsWith(e.route));
