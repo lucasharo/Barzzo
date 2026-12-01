@@ -47,6 +47,12 @@ describe("Task 10 — Assinaturas, Governança Admin e Auditoria", () => {
       expect(calcularMRR(assinaturas)).toBe(183.07);
     });
 
+    it("deve ratear a assinatura anual em 12 meses", () => {
+      expect(
+        calcularMRR([{ ciclo: "anual" as CicloAssinatura, valor: 1200, status: "ativa" as StatusAssinatura }])
+      ).toBe(100);
+    });
+
     it("deve ignorar assinaturas em trial, vencidas, suspensas ou canceladas", () => {
       const assinaturas = [
         { ciclo: "mensal" as CicloAssinatura, valor: 99.9, status: "ativa" as StatusAssinatura },
@@ -177,6 +183,7 @@ describe("Task 10 — Assinaturas, Governança Admin e Auditoria", () => {
         limite_profissionais: 5,
         preco_mensal: 99.9,
         preco_semestral: 499.0,
+        preco_anual: 999.0,
         ativo: true,
         recursos: ["Até 5 profissionais", "Marketplace"],
       });

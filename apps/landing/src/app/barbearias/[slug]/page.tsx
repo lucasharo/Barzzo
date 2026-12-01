@@ -30,6 +30,7 @@ export default function PaginaPerfilBarbearia() {
           .from("barbearias")
           .select("id, nome, slug, descricao, endereco, bairro, cidade, estado")
           .eq("slug", params.slug)
+          .not("status_assinatura", "in", "(vencida,suspensa)")
           .single();
 
         if (error || !data) {

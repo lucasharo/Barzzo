@@ -673,6 +673,8 @@ function ConteudoWizardReservaCliente() {
           setErro("Ops! Este horário acabou de ser ocupado por outro cliente. Por favor, escolha outro slot livre.");
           setPassoAtual(3); // Volta para tela de horário
           recalcularSlots();
+        } else if (erroAg?.message?.includes("não está recebendo novos agendamentos")) {
+          setErro("Esta barbearia não está recebendo novos agendamentos no momento.");
         } else {
           setErro("Falha ao registrar o agendamento no sistema.");
         }

@@ -3,10 +3,12 @@
 
 export type IdentificadorPlano = "solo" | "pro" | "growth" | "rede";
 
-export type CicloAssinatura = "mensal" | "semestral";
+export type CicloAssinatura = "mensal" | "semestral" | "anual";
 
 export type StatusAssinatura =
   | "trial"
+  | "pendente"
+  | "agendada"
   | "ativa"
   | "vencida"
   | "suspensa"
@@ -22,6 +24,7 @@ export interface Plano {
   limite_filiais?: number | null;
   preco_mensal: number;
   preco_semestral: number;
+  preco_anual: number;
   ativo: boolean;
   ordem: number;
   recursos: string[];
@@ -37,6 +40,7 @@ export interface Assinatura {
   data_inicio: string;
   data_fim: string;
   data_cancelamento: string | null;
+  carencia_ate?: string | null;
   mercado_pago_subscription_id: string | null;
   mercado_pago_payment_id: string | null;
   valor: number;

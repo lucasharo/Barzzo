@@ -1,10 +1,12 @@
 # Status
 
 - Branch: feature/init
-- Task ativa: 13 — Lançamento web em Produção
-- Estado: BLOQUEADA_POR_DECISAO
-- Próximo agente: PO
-- Bloqueios: confirmar organização Supabase para cotar o custo do PRD; depois configurar Vercel e DNS
+- Task ativa: 14 — Assinaturas (regras novas e correções), liberada pelo PO em 2026-12-01 à frente da 13
+- Estado: EM_DESENVOLVIMENTO
+- Próximo agente: Dev; Etapa 1 aplicada no Supabase DEV e publicada pela release/init em 2026-12-01; próxima: Etapa 2 (ver `tarefas/14-assinaturas-regras/RESULTADO.md`)
+- Acesso ao Supabase DEV: disponível pela CLI vinculada (conferido em 2026-12-01); a migration `20261127202057` está aplicada e versionada
+- Pendências da 14 (etapas 2 e 3): chave Pix, URL e segredo do webhook no Mercado Pago
+- Task 13 segue BLOQUEADA_POR_DECISAO: confirmar organização Supabase para cotar o custo do PRD; depois configurar Vercel e DNS
 
 | Task | Issue | Nome | Estado |
 |---|---:|---|---|
@@ -22,5 +24,6 @@
 | 11 | #12 | Revisão de cupons, atribuição e comissões | CONCLUIDA |
 | 12 | #13 | Influenciadores globais do Barzzo | CONCLUIDA |
 | 13 | — | Lançamento web em Produção | BLOQUEADA_POR_DECISAO |
+| 14 | — | Assinaturas (regras novas e correções) | EM_DESENVOLVIMENTO |
 
 Atualizar em toda troca de gate. Nunca iniciar task posterior antes da anterior estar CONCLUIDA.
