@@ -713,6 +713,12 @@ export default function PaginaAssinaturaParceiro() {
               </Alert>
             )}
 
+            <div className="p-3.5 rounded-xl bg-neutral-100 dark:bg-neutral-800/60 border border-neutral-200 dark:border-neutral-700 text-xs flex flex-col gap-1">
+              <strong className="font-semibold">Direito de desistência</strong>
+              <span>Você pode desistir em até 7 dias a partir desta contratação e receber o valor pago de volta.</span>
+              <span>Depois desse prazo, não há devolução: o acesso continua até o fim do período pago.</span>
+            </div>
+
             <MercadoPagoCardForm
               idPrefix="assinatura-card"
               amount={valorFinalACobrar}
@@ -825,6 +831,18 @@ export default function PaginaAssinaturaParceiro() {
         tamanho="md"
       >
         <div className="flex flex-col gap-4 text-xs">
+          {dentroPrazoDesistencia ? (
+            <div className="p-3.5 rounded-xl bg-[#16A34A]/10 border border-[#16A34A]/20 text-[#16A34A] flex flex-col gap-1">
+              <strong className="font-bold">Dentro dos 7 dias da contratação</strong>
+              <span>Se você desistir agora, recebe de volta o valor pago e o acesso é encerrado na hora.</span>
+              <span>Para só cancelar a renovação, o acesso continua até o fim do período pago, sem devolução.</span>
+            </div>
+          ) : (
+            <div className="p-3.5 rounded-xl bg-amber-500/10 border border-amber-500/20 text-amber-700 dark:text-amber-400 flex flex-col gap-1">
+              <strong className="font-bold">Após os 7 dias da contratação</strong>
+              <span>Não há devolução do valor já pago. Você continua com acesso até o fim do período pago.</span>
+            </div>
+          )}
           <div className="p-3.5 rounded-xl bg-amber-500/10 border border-amber-500/20 text-amber-700 dark:text-amber-400 flex items-start gap-2.5">
             <AlertCircle className="h-5 w-5 shrink-0 mt-0.5" />
             <div>
