@@ -228,40 +228,35 @@ export default function PaginaAssinaturaParceiro() {
   }
 
   async function lidarComNovoCartaoParaAssinatura(cardToken: string, paymentMethodId: string, payerEmail: string) {
-    if (!barbearia) return;
+    if (!barbearia || !planoAlvo) return;
     try {
       setProcessando(true);
       setErroPagamento(null);
-      const response = await chamarApi("/api/salvar-cartao", {
+      const response = await chamarApi("/api/assinar-com-cartao", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           barbearia_id: barbearia.id,
+          plano_identificador: planoAlvo.identificador,
+          ciclo,
           card_token: cardToken,
-          email: payerEmail || barbearia.email,
-          brand: paymentMethodId,
+          novo_cartao: true,
+          payer_email: payerEmail || emailUsuarioAtual || barbearia.email,
+          payment_method_id: paymentMethodId,
         }),
       });
       const data = await response.json();
-      if (!response.ok || !data.sucesso || !data.card_id) {
-        throw new Error(data.error || "Não foi possível salvar o cartão.");
+      if (!response.ok) {
+        throw new Error(data.error || "Não foi possível concluir a assinatura.");
       }
 
-      const card: CartaoSalvo = {
-        id: String(data.card_id),
-        ultimos_digitos: String(data.last_four || ""),
-        bandeira: String(data.brand || paymentMethodId || "Cartão"),
-        validade_mes: null,
-        validade_ano: null,
-        principal: Boolean(data.principal),
-      };
-      setCartoesSalvos((atuais) => [...atuais.filter((item) => item.id !== card.id), card]);
-      setCartaoParaAssinatura(card);
-      setEmailParaAssinatura(payerEmail || emailUsuarioAtual);
-      setUsandoNovoCartaoNoUpgrade(false);
-      setSucesso("Cartão salvo. Informe o código de segurança para validar a cobrança.");
+      setSucesso(data.mensagem || "Plano ativado com sucesso! A renovação automática está ativa.");
+      setModalUpgradeAberto(false);
+      limparFormularioCartao();
+      await carregarDados();
+      await carregarCartoes();
     } catch (err: any) {
-      setErroPagamento(traduzirErro(err, "Não foi possível salvar o cartão. Confira os dados e tente novamente."));
+      setErroPagamento(traduzirErro(err, "Não foi possível concluir a assinatura. Confira os dados do cartão e tente novamente."));
     } finally {
       setProcessando(false);
     }

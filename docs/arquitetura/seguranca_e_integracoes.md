@@ -43,9 +43,10 @@ Credenciais previstas:
 - MERCADO_PAGO_CLIENT_SECRET
 
 Regras de Segurança e Tokenização:
-- **Tokenização Segura no Frontend:** Número, validade e CVV são coletados nos campos seguros em iframe do SDK Mercado Pago.js CardForm. O Barzzo recebe apenas o token efêmero para associar o cartão ao cofre do cliente Mercado Pago.
+- **Tokenização Segura no Frontend:** Número, validade e CVV são coletados nos campos seguros em iframe do SDK Mercado Pago.js CardForm. O Barzzo recebe apenas o token efêmero.
 - **Isolamento de Dados Sensíveis:** O backend do Barzzo e o banco de dados PostgreSQL **nunca** recebem, processam ou armazenam números completos de cartão ou códigos de segurança.
 - **Renovação nativa:** O backend cria a assinatura em `POST /preapproval`, com `card_token_id`, `status: authorized` e recorrência derivada do plano no banco. O Mercado Pago controla agenda, tentativas e cobranças automáticas. O Barzzo não faz renovações pelo cron nem cobra assinaturas em `/v1/payments`.
+- **Primeira cobrança de cartão novo:** O mesmo token efêmero gerado pelo CardForm é enviado diretamente a `POST /preapproval`, que cria a assinatura e associa o cartão. Não se salva o cartão antes da cobrança, pois os tokens de cartão são de uso único. Assim, o titular informa o CVV uma única vez.
 - **Primeira cobrança de cartão salvo:** O Parceiro coleta o CVV em campo seguro do Mercado Pago (`fields.createCardToken({ cardId })`) e envia o token efêmero com o ID do cartão selecionado. O backend confirma que o cartão pertence ao cofre da barbearia e usa esse token validado em `POST /preapproval`; não gera o token de primeira cobrança sem CVV no servidor.
 - **Cartão principal:** O backend gera um token de uso único a partir do `card_id` do cofre do cliente e atualiza a assinatura por `PUT /preapproval/{id}` com `card_token_id`. O identificador do cartão salvo nunca é enviado como token de pagamento.
 - **Continuidade da assinatura:** A tabela `public.assinaturas` mantém o ID da assinatura Mercado Pago e as referências da cadeia quando aplicáveis. O webhook `subscription_authorized_payment` consulta `/authorized_payments/{id}`; apenas faturas aprovadas estendem o período local. O evento de autorização da assinatura sincroniza o vínculo e os eventos repetidos são idempotentes.

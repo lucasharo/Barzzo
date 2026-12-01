@@ -4,6 +4,7 @@ import {
   ehEmailTesteLegado,
   obterEmailClienteMercadoPago,
   obterEmailPagadorMercadoPago,
+  obterOuCriarClienteMercadoPago,
   requisitarMercadoPago,
   sanitizarRespostaMercadoPago,
 } from './_mercado-pago.js';
@@ -30,15 +31,15 @@ export default async function handler(req, res) {
   if (req.method !== 'POST') return res.status(405).json({ error: 'Método não permitido' });
 
   try {
-    const { barbearia_id, plano_identificador, ciclo = 'mensal', card_id, card_token, payer_email } = req.body || {};
+    const { barbearia_id, plano_identificador, ciclo = 'mensal', card_id, card_token, novo_cartao, payer_email, payment_method_id } = req.body || {};
     if (!barbearia_id || !plano_identificador) {
       return res.status(400).json({ error: 'Barbearia e plano são obrigatórios.' });
     }
     if (!['mensal', 'semestral'].includes(ciclo)) {
       return res.status(400).json({ error: 'Ciclo de assinatura inválido.' });
     }
-    if (!card_id || !card_token) {
-      return res.status(400).json({ error: 'Informe o código de segurança do cartão para validar a primeira cobrança.' });
+    if (!card_token) {
+      return res.status(400).json({ error: 'Informe os dados do cartão para validar a primeira cobrança.' });
     }
 
     const mpAccessToken = process.env.MERCADO_PAGO_ACCESS_TOKEN;
@@ -85,11 +86,21 @@ export default async function handler(req, res) {
     const cobrancaInicial = Math.max(0.01, Number((valorRecorrente - creditoRestante).toFixed(2)));
 
     let customerId = barbearia.mercado_pago_customer_id;
-    let selectedCardId = card_id || barbearia.mercado_pago_card_id;
+    let selectedCardId = novo_cartao ? null : card_id || barbearia.mercado_pago_card_id;
+    const cartaoNovo = Boolean(novo_cartao);
     let brand = barbearia.mercado_pago_card_brand;
     let lastFour = barbearia.mercado_pago_card_last_four;
     let emailClienteMP = customerId ? await obterEmailClienteMercadoPago(mpAccessToken, customerId) : null;
-    if (process.env.VERCEL_ENV !== 'production' && customerId && ehEmailTesteLegado(emailClienteMP)) {
+    if (process.env.VERCEL_ENV !== 'production' && customerId && cartaoNovo && payer_email
+      && ehEmailTesteLegado(emailClienteMP)
+      && payer_email.trim().toLowerCase() !== emailClienteMP.trim().toLowerCase()) {
+      const novoCliente = await obterOuCriarClienteMercadoPago(mpAccessToken, payer_email.trim());
+      if (!novoCliente.ok || !novoCliente.id) {
+        return res.status(502).json({ error: 'Não foi possível preparar o cofre do comprador de teste para o novo cartão.' });
+      }
+      customerId = novoCliente.id;
+      emailClienteMP = payer_email.trim();
+    } else if (process.env.VERCEL_ENV !== 'production' && customerId && ehEmailTesteLegado(emailClienteMP)) {
       if (!payer_email) {
         return res.status(409).json({ error: 'Informe o e-mail do comprador de teste do Mercado Pago junto com o código de segurança do cartão.' });
       }
@@ -103,15 +114,23 @@ export default async function handler(req, res) {
       return res.status(400).json({ error: 'Informe o e-mail do comprador de teste do Mercado Pago.' });
     }
 
-    if (!customerId || !selectedCardId) {
-      return res.status(400).json({ error: 'Selecione ou cadastre um cartão para a assinatura.' });
+    if (!customerId) {
+      const customer = await obterOuCriarClienteMercadoPago(mpAccessToken, emailPagador);
+      if (!customer.ok || !customer.id) {
+        return res.status(502).json({ error: 'Não foi possível preparar o cadastro seguro do cartão no Mercado Pago.' });
+      }
+      customerId = String(customer.id);
     }
 
     const cartoesSalvos = await listarCartoesMercadoPago(customerId, mpAccessToken);
-    const cartaoSelecionado = cartoesSalvos.find((cartao) => String(cartao.id) === String(selectedCardId));
-    if (!cartaoSelecionado) return res.status(400).json({ error: 'O cartão selecionado não está salvo no cofre desta barbearia.' });
-    brand = cartaoSelecionado.payment_method?.id || brand;
-    lastFour = cartaoSelecionado.last_four_digits || lastFour;
+    const cartaoSelecionado = cartaoNovo
+      ? null
+      : cartoesSalvos.find((cartao) => String(cartao.id) === String(selectedCardId));
+    if (!cartaoNovo && !cartaoSelecionado) {
+      return res.status(400).json({ error: 'O cartão selecionado não está salvo no cofre desta barbearia.' });
+    }
+    brand = cartaoSelecionado?.payment_method?.id || payment_method_id || brand;
+    lastFour = cartaoSelecionado?.last_four_digits || lastFour;
 
     const assinaturaId = randomUUID();
     const referencia = JSON.stringify({
@@ -172,6 +191,34 @@ export default async function handler(req, res) {
       }
       await supabase.from('assinaturas').delete().eq('id', assinaturaId).eq('status', 'pendente');
       return res.status(502).json({ error: 'O Mercado Pago não autorizou a assinatura recorrente.', mercado_pago: diagnostico });
+    }
+
+    if (cartaoNovo) {
+      let idCartaoAutorizado = preapproval.dados.card_id;
+      let dadosAssinaturaMp = preapproval.dados;
+      if (!idCartaoAutorizado) {
+        const consultaAssinatura = await requisitarMercadoPago(
+          `/preapproval/${encodeURIComponent(preapproval.dados.id)}`,
+          mpAccessToken,
+        );
+        if (consultaAssinatura.ok) {
+          dadosAssinaturaMp = consultaAssinatura.dados;
+          idCartaoAutorizado = dadosAssinaturaMp?.card_id;
+        }
+      }
+      if (!idCartaoAutorizado) {
+        await requisitarMercadoPago(`/preapproval/${encodeURIComponent(preapproval.dados.id)}`, mpAccessToken, {
+          method: 'PUT', body: JSON.stringify({ status: 'canceled' }),
+        });
+        await supabase.from('assinaturas').delete().eq('id', assinaturaId).eq('status', 'pendente');
+        return res.status(502).json({ error: 'O Mercado Pago autorizou a assinatura, mas não retornou o cartão associado. A assinatura foi cancelada para evitar cobrança sem cartão gerenciável.' });
+      }
+
+      selectedCardId = String(idCartaoAutorizado);
+      const cartoesAtualizados = await listarCartoesMercadoPago(customerId, mpAccessToken);
+      const cartaoCriado = cartoesAtualizados.find((cartao) => String(cartao.id) === selectedCardId);
+      lastFour = cartaoCriado?.last_four_digits || dadosAssinaturaMp?.card?.last_four_digits || lastFour;
+      brand = cartaoCriado?.payment_method?.id || dadosAssinaturaMp?.payment_method_id || brand;
     }
 
     if (cobrancaInicial !== valorRecorrente) {

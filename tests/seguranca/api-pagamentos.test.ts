@@ -186,14 +186,28 @@ describe("API de pagamentos do Parceiro", () => {
     expect(codigo).not.toContain("MP_DEV_");
   });
 
-  it("cria assinatura recorrente com token de cartão salvo validado no campo seguro de CVV", () => {
+  it("cria assinatura recorrente com cartão salvo ou token novo validado uma vez no campo seguro de CVV", () => {
     const codigo = rota("assinar-com-cartao.js");
-    expect(codigo).toContain("if (!card_id || !card_token)");
+    expect(codigo).toContain("if (!card_token)");
+    expect(codigo).toContain("const cartaoNovo = Boolean(novo_cartao)");
+    expect(codigo).toContain("if (cartaoNovo)");
+    expect(codigo).toContain("let idCartaoAutorizado = preapproval.dados.card_id");
     expect(codigo).toContain("listarCartoesMercadoPago(customerId, mpAccessToken)");
     expect(codigo).toContain("card_token_id: card_token");
     expect(codigo).not.toContain("criarTokenDeCartaoSalvo(mpAccessToken, selectedCardId)");
     expect(codigo).toContain("frequency_type: 'months'");
     expect(codigo).toContain("status: 'authorized'");
+  });
+
+  it("envia o token do novo cartão direto à assinatura sem cadastrar e pedir outro CVV", () => {
+    const codigo = readFileSync(new URL("../../apps/parceiro/src/pages/assinatura/Assinatura.tsx", import.meta.url), "utf8");
+    const inicio = codigo.indexOf("async function lidarComNovoCartaoParaAssinatura");
+    const fim = codigo.indexOf("// 2. Ação para Salvar/Trocar Cartão de Renovação", inicio);
+    const fluxoNovoCartao = codigo.slice(inicio, fim);
+    expect(fluxoNovoCartao).toContain('chamarApi("/api/assinar-com-cartao"');
+    expect(fluxoNovoCartao).toContain("card_token: cardToken");
+    expect(fluxoNovoCartao).not.toContain('chamarApi("/api/salvar-cartao"');
+    expect(fluxoNovoCartao).not.toContain("Informe o código de segurança");
   });
 
   it("gera token de cartão salvo com o CVV em campo seguro do Mercado Pago", () => {
