@@ -1,5 +1,16 @@
 # Task 14: Resultado
 
+## Reativação e desistência (2026-12-01, aprovado pelo PO)
+
+- Migration `20261202100000_reativacao_desistencia.sql`: cobrança agendada começa no fim do período pago; tolerância de 7 dias para cobrança agendada; `registrar_desistencia_assinatura` (só backend).
+- Edge Function: ação `desistir` cancela a renovação no Mercado Pago, devolve cada pagamento aprovado (`POST /v1/payments/{id}/refunds`) e só então registra no banco. Se a devolução falhar, nada muda no banco e pode-se repetir.
+- `api/desistir-assinatura.js`: prazo de 7 dias a partir da contratação (`criado_em`).
+- `api/reativar-assinatura.js`: renovação nova com `start_date` no fim do período atual, cartão digitado; nada cobrado agora.
+- Tela: "Desistir e receber de volta" (dentro do prazo) e "Reativar renovação" (renovação cancelada, período ainda ativo).
+- Ensaio no DEV em transação revertida: reativação, tolerância, pagamento que começa no fim do período anterior e desistência: OK.
+- Não testado no Mercado Pago: devolução real, `start_date` futuro na renovação e o valor mínimo de validação. Testes automatizados: 355 aprovados, typecheck, lint e build aprovados.
+- Ainda não publicado. Antes de publicar: aplicar a migration, publicar a Edge Function e publicar o app.
+
 ## Cartão: decisão de 2026-12-01 (aprovada pelo PO)
 
 - Contratação, upgrade e troca de plano usam sempre cartão digitado (token de uso único, com CVV).

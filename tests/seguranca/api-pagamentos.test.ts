@@ -45,6 +45,8 @@ describe("API de pagamentos do Parceiro", () => {
     for (const arquivo of [
       "assinar-com-cartao.js",
       "trocar-cartao-renovacao.js",
+      "reativar-assinatura.js",
+      "desistir-assinatura.js",
       "cancelar-assinatura.js",
       "verificar-assinatura.js",
     ]) {

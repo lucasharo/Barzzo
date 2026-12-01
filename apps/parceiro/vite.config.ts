@@ -97,6 +97,8 @@ export default defineConfig(({ mode }) => {
           { route: "/api/assinar-com-cartao", file: "./api/assinar-com-cartao.js" },
           { route: "/api/trocar-cartao-renovacao", file: "./api/trocar-cartao-renovacao.js" },
           { route: "/api/cancelar-assinatura", file: "./api/cancelar-assinatura.js" },
+          { route: "/api/reativar-assinatura", file: "./api/reativar-assinatura.js" },
+          { route: "/api/desistir-assinatura", file: "./api/desistir-assinatura.js" },
         ];
 
         const match = endpoints.find((e) => req.url?.startsWith(e.route));
