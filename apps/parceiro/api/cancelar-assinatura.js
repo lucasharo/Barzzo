@@ -42,7 +42,7 @@ export default async function handler(req, res) {
       const cancelamento = await requisitarMercadoPago(
         `/preapproval/${encodeURIComponent(assAtiva.mercado_pago_subscription_id)}`,
         process.env.MERCADO_PAGO_ACCESS_TOKEN,
-        { method: 'PUT', body: JSON.stringify({ status: 'canceled' }) },
+        { method: 'PUT', body: JSON.stringify({ status: 'cancelled' }) },
       );
       if (!cancelamento.ok) {
         return res.status(502).json({ error: 'O Mercado Pago não confirmou o cancelamento da renovação.' });

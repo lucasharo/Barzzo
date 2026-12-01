@@ -195,6 +195,14 @@ describe("API de pagamentos do Parceiro", () => {
     expect(codigo).not.toContain("MP_DEV_");
   });
 
+  it("cancela preapprovals usando o status aceito pelo Mercado Pago", () => {
+    for (const arquivo of ["assinar-com-cartao.js", "cancelar-assinatura.js", "remover-cartao.js"]) {
+      const codigo = rota(arquivo);
+      expect(codigo, arquivo).toContain("status: 'cancelled'");
+      expect(codigo, arquivo).not.toContain("status: 'canceled'");
+    }
+  });
+
   it("cria assinatura recorrente com cartão salvo ou token novo validado uma vez no campo seguro de CVV", () => {
     const codigo = rota("assinar-com-cartao.js");
     expect(codigo).toContain("if (!card_token)");
@@ -253,7 +261,7 @@ describe("API de pagamentos do Parceiro", () => {
     const api = rota("remover-cartao.js");
     expect(api).toContain("'Content-Type': 'application/json'");
     expect(api).toContain("erroMercadoPago('excluir o cartão'");
-    expect(api).toContain("status: 'canceled'");
+    expect(api).toContain("status: 'cancelled'");
     expect(api).not.toContain("criarTokenDeCartaoSalvo");
     expect(api).toContain("recorrencia_ativa: false");
     expect(codigo).toContain("Excluir o cartão principal cancela a renovação automática.");
