@@ -229,7 +229,9 @@ export default async function handler(req, res) {
     if (cartaoNovo) {
       let idCartaoAutorizado = preapproval.dados.card_id;
       let dadosAssinaturaMp = preapproval.dados;
-      if (!idCartaoAutorizado) {
+      // O Mercado Pago associa o cartão de forma assíncrona: consulta algumas vezes antes de desistir.
+      for (let tentativa = 0; !idCartaoAutorizado && tentativa < 5; tentativa += 1) {
+        if (tentativa > 0) await new Promise((resolver) => setTimeout(resolver, 1500));
         const consultaAssinatura = await requisitarMercadoPago(
           `/preapproval/${encodeURIComponent(preapproval.dados.id)}`,
           mpAccessToken,
