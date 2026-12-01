@@ -3,9 +3,15 @@
 
 import type { CicloAssinatura, StatusAssinatura } from "@barzzo/tipos";
 
+export const MESES_POR_CICLO: Record<CicloAssinatura, number> = {
+  mensal: 1,
+  semestral: 6,
+  anual: 12,
+};
+
 /**
  * Calcula a receita recorrente mensal (MRR) baseada nas assinaturas ativas.
- * No ciclo semestral, o valor é rateado proporcionalmente em 6 meses.
+ * Nos ciclos semestral e anual, o valor é rateado em 6 e 12 meses.
  */
 export function calcularMRR(
   assinaturas: Array<{
@@ -18,10 +24,7 @@ export function calcularMRR(
 
   const total = assinaturas.reduce((acumulado, ass) => {
     if (ass.status !== "ativa" || ass.valor <= 0) return acumulado;
-    if (ass.ciclo === "semestral") {
-      return acumulado + ass.valor / 6;
-    }
-    return acumulado + ass.valor;
+    return acumulado + ass.valor / MESES_POR_CICLO[ass.ciclo];
   }, 0);
 
   return Number(total.toFixed(2));

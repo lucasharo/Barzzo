@@ -267,6 +267,8 @@ export default function PaginaConfirmacaoReservaPosLogin() {
           setMotivoConflito("profissional_ocupado");
           setHorarioConflitante(true);
           await carregarHorariosAlternativos(draft);
+        } else if (erroAg?.message?.includes("não está recebendo novos agendamentos")) {
+          setErro("Esta barbearia não está recebendo novos agendamentos no momento.");
         } else {
           setErro("Falha ao salvar agendamento.");
         }

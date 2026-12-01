@@ -54,6 +54,8 @@ Geral e por profissional: atendimentos, faturamento estimado, ticket médio, ocu
 
 ## Assinaturas, Planos e Pagamentos (Mercado Pago)
 - **Trial:** 30 dias gratuitos sem cartão obrigatório na criação da barbearia.
+- **Bloqueio:** sem teste, período pago ou tolerância válidos, a barbearia some da busca e não recebe novos agendamentos; os já marcados são mantidos e a equipe continua vendo os dados e podendo pagar. Cartão recusado tem até 7 dias de tolerância; o fim do teste não tem.
+- **Preço anual:** Solo R$ 499, Pro R$ 999, Growth R$ 1.899 e Rede R$ 3.499 (contratação pela tela entra nas próximas etapas da Task 14).
 - **Ciclos e Desconto em Plano/Ciclo Maior:** Os planos disponibilizam ciclos de faturamento (mensal, semestral, anual). Ciclos mais longos oferecem desconto proporcional expressivo sobre o custo mensal, além de extensão promocional do período (+30 dias no plano semestral), preservando integralmente o histórico da barbearia.
 - **Bloqueio de Regressão de Plano (Downgrade):** Durante o período vigente de uma assinatura ativa, **não é permitida a regressão (downgrade) de plano**. Upgrades de plano e transições para ciclos superiores entram em vigor imediatamente. Qualquer cancelamento ou redução de plano só passa a valer após o encerramento do ciclo já pago.
 - **Assinatura recorrente:** A assinatura é criada pela API de Assinaturas do Mercado Pago (`POST /preapproval`) com termos de recorrência derivados do plano e ciclo selecionados. O Mercado Pago realiza as cobranças recorrentes; o Barzzo processa as faturas e mantém o período de acesso pelo webhook.

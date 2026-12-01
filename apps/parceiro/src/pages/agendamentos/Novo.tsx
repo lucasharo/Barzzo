@@ -237,7 +237,7 @@ export default function PaginaNovoAgendamentoManual() {
 
     const emTrial = barbearia.status_assinatura === "trial";
     const trialVencido = emTrial && barbearia.trial_fim && new Date(barbearia.trial_fim) < new Date();
-    const assinaturaVencida = barbearia.status_assinatura === "vencida" || barbearia.status_assinatura === "inadimplente";
+    const assinaturaVencida = barbearia.status_assinatura === "vencida" || barbearia.status_assinatura === "inadimplente" || barbearia.status_assinatura === "suspensa";
 
     if (trialVencido || assinaturaVencida) {
       setErro("Sua assinatura ou período de testes está expirado. Acesse a aba Planos & Assinatura para reativar e realizar agendamentos.");
@@ -371,6 +371,8 @@ export default function PaginaNovoAgendamentoManual() {
         } else if (erroAg?.message?.includes("uq_agendamento_sem_sobreposicao")) {
           setErro("Conflito de concorrência: Este horário acabou de ser preenchido por outro agendamento. Escolha outro slot.");
           recalcularSlots();
+        } else if (erroAg?.message?.includes("não está recebendo novos agendamentos")) {
+          setErro("Sua assinatura ou período de testes está expirado. Acesse a aba Planos & Assinatura para reativar e realizar agendamentos.");
         } else {
           setErro("Erro ao registrar o agendamento no banco de dados.");
         }

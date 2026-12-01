@@ -106,18 +106,12 @@ export default function PaginaBarbeariasAdmin() {
 
     try {
       const supabase = criarClienteSupabaseBrowser("admin");
-      await (supabase.from("barbearias") as any)
-        .update({ status_assinatura: novoStatus })
-        .eq("id", barbearia.id);
-
-      // Registrar auditoria
-      await (supabase.from("logs_auditoria") as any).insert({
-        barbearia_id: barbearia.id,
-        acao: novoStatus === "suspensa" ? "suspender_barbearia" : "reativar_barbearia",
-        entidade: "barbearias",
-        entidade_id: barbearia.id,
-        dados_novos: { status_assinatura: novoStatus },
+      // A função no banco recalcula a situação na reativação e registra a auditoria.
+      const { error } = await (supabase.rpc as any)("definir_suspensao_barbearia", {
+        p_barbearia_id: barbearia.id,
+        p_suspender: novoStatus === "suspensa",
       });
+      if (error) throw error;
 
       setSucesso(`Barbearia "${barbearia.nome}" ${novoStatus === "suspensa" ? "suspensa" : "reativada"} com sucesso.`);
       await carregarBarbearias();

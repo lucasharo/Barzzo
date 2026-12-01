@@ -12,6 +12,7 @@ export const esquemaPlano = z.object({
   limite_profissionais: z.coerce.number().int().positive().optional().nullable(),
   preco_mensal: z.coerce.number().positive("O preço mensal deve ser maior que zero."),
   preco_semestral: z.coerce.number().positive("O preço semestral deve ser maior que zero."),
+  preco_anual: z.coerce.number().positive("O preço anual deve ser maior que zero."),
   ativo: z.boolean().default(true),
   ordem: z.coerce.number().int().default(0),
   recursos: z.array(z.string()).default([]),

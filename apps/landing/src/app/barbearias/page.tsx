@@ -26,6 +26,7 @@ export default function PaginaBarbearias() {
           .from("barbearias")
           .select("id, nome, slug, bairro, cidade")
           .eq("ativa", true)
+          .not("status_assinatura", "in", "(vencida,suspensa)")
           .order("nome");
 
         if (error) throw error;

@@ -64,7 +64,8 @@ assinaturas
 beneficios_assinatura
 logs_auditoria
 
-- `assinaturas`: Registra a contratação de planos com suporte a ciclos mensal e semestral, além do ID da assinatura recorrente nativa do Mercado Pago. As faturas aprovadas atualizam o período local por webhook.
+- `calcular_situacao_assinatura` é a fonte de verdade do acesso (`teste`, `ativa`, `tolerancia`, `bloqueada`, `suspensa`; filiais seguem a matriz). `barbearia_pode_operar` bloqueia busca, horários e novos agendamentos; `situacao_assinatura` expõe plano e limites à equipe. `barbearias.status_assinatura` é um cache atualizado pelo `pg_cron` a cada 15 minutos. A suspensão só é alterada pelo Admin (`definir_suspensao_barbearia`).
+- `assinaturas`: Registra a contratação de planos com suporte a ciclos mensal, semestral e anual, além do ID da assinatura recorrente nativa do Mercado Pago. As faturas aprovadas atualizam o período local por webhook.
 - `assinaturas_pagamentos`: Mantém os IDs das faturas recorrentes já conciliadas para impedir duplicidade no processamento de webhooks.
 - Os cartões ficam no cofre de clientes do Mercado Pago. `barbearias` armazena o ID do cliente, o ID do cartão principal, quatro últimos dígitos, bandeira e estado da recorrência; PAN e CVV não são persistidos no Barzzo.
 
