@@ -1,6 +1,14 @@
 import { createClient } from '@supabase/supabase-js';
 import { validarAssinaturaWebhookMercadoPago } from '../_seguranca.js';
 
+async function inserirMelhorEsforco(supabase, tabela, registro) {
+  try {
+    await supabase.from(tabela).insert(registro);
+  } catch {
+    // Auditoria complementar não deve invalidar a confirmação financeira.
+  }
+}
+
 export default async function handler(req, res) {
   if (req.method !== 'POST') {
     return res.status(405).json({ error: 'Método não permitido' });
@@ -48,11 +56,15 @@ export default async function handler(req, res) {
     }
 
     // 2. Registrar o recebimento em eventos_webhook_mercadopago
-    await supabase.from('eventos_webhook_mercadopago').insert({
+    const { error: erroRegistroEvento } = await supabase.from('eventos_webhook_mercadopago').insert({
       evento_id: eventoId,
       tipo: tipo,
       payload: body,
-    }).catch(() => {});
+    });
+    if (erroRegistroEvento?.code === '23505') {
+      return res.status(200).json({ status: 'ok', message: 'Evento já processado de forma idempotente' });
+    }
+    if (erroRegistroEvento) throw erroRegistroEvento;
 
     const mpAccessToken = process.env.MERCADO_PAGO_ACCESS_TOKEN;
 
@@ -119,12 +131,12 @@ export default async function handler(req, res) {
                 })
                 .eq('id', bId);
 
-              await supabase.from('logs_auditoria').insert({
+              await inserirMelhorEsforco(supabase, 'logs_auditoria', {
                 barbearia_id: bId,
                 acao: 'contestacao_pagamento',
                 entidade: 'assinaturas',
                 dados_novos: { evento: tipo, id: dataId, payload: body },
-              }).catch(() => {});
+              });
             }
           }
         } catch (e) {
@@ -136,11 +148,11 @@ export default async function handler(req, res) {
 
     // C. Reclamações (Claims)
     if (tipo.includes('claim')) {
-      await supabase.from('logs_auditoria').insert({
+      await inserirMelhorEsforco(supabase, 'logs_auditoria', {
         acao: 'reclamacao_recebida',
         entidade: 'mercadopago',
         dados_novos: { evento: tipo, id: dataId, payload: body },
-      }).catch(() => {});
+      });
 
       return res.status(200).json({ status: 'success', message: 'Reclamação registrada na auditoria' });
     }

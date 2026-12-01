@@ -165,6 +165,15 @@ describe("API de pagamentos do Parceiro", () => {
     }
   });
 
+  it("webhook registra e processa eventos sem usar catch em builders do Supabase", () => {
+    const codigo = rota("webhooks/mercadopago.js");
+    expect(codigo).toContain("const { error: erroRegistroEvento } = await supabase.from('eventos_webhook_mercadopago').insert({");
+    expect(codigo).toContain("if (erroRegistroEvento?.code === '23505')");
+    expect(codigo).toContain("if (erroRegistroEvento) throw erroRegistroEvento");
+    expect(codigo).not.toContain(".insert({\n      evento_id: eventoId,");
+    expect(codigo).not.toContain("}).catch(() => {})");
+  });
+
   it("build do Parceiro não inclui variáveis privadas do backend no bundle", () => {
     const config = readFileSync(new URL("../../apps/parceiro/vite.config.ts", import.meta.url), "utf8");
     expect(config).toContain('key.startsWith("VITE_")');
