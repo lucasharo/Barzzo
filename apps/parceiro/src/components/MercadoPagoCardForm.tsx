@@ -1,14 +1,7 @@
 import * as React from "react";
 import { Button, Input } from "@barzzo/ui";
 import { CreditCard, Lock } from "lucide-react";
-
-declare global {
-  interface Window {
-    MercadoPago?: new (publicKey: string, options: { locale: string }) => {
-      cardForm: (options: Record<string, unknown>) => { getCardFormData: () => Record<string, string>; unmount?: () => void };
-    };
-  }
-}
+import { carregarMercadoPagoSdk } from "../lib/mercado-pago-sdk";
 
 type Props = {
   idPrefix: string;
@@ -18,8 +11,6 @@ type Props = {
   onToken: (token: string, paymentMethodId: string, cardholderEmail: string) => Promise<void>;
   onCancel: () => void;
 };
-
-const SDK_URL = "https://sdk.mercadopago.com/js/v2";
 
 export function MercadoPagoCardForm({ idPrefix, amount, loading, submitLabel, onToken, onCancel }: Props) {
   const [erro, setErro] = React.useState<string | null>(null);
@@ -39,23 +30,7 @@ export function MercadoPagoCardForm({ idPrefix, amount, loading, submitLabel, on
         setErro("A configuração segura de pagamentos não está disponível.");
         return;
       }
-      if (!window.MercadoPago) {
-        await new Promise<void>((resolve, reject) => {
-          const existente = document.querySelector<HTMLScriptElement>(`script[src="${SDK_URL}"]`);
-          if (existente) {
-            if (window.MercadoPago) return resolve();
-            existente.addEventListener("load", () => resolve(), { once: true });
-            existente.addEventListener("error", () => reject(new Error("Não foi possível carregar o formulário seguro.")), { once: true });
-            return;
-          }
-          const script = document.createElement("script");
-          script.src = SDK_URL;
-          script.async = true;
-          script.onload = () => resolve();
-          script.onerror = () => reject(new Error("Não foi possível carregar o formulário seguro."));
-          document.head.appendChild(script);
-        });
-      }
+      await carregarMercadoPagoSdk();
       if (cancelado || !window.MercadoPago) return;
 
       const mp = new window.MercadoPago(publicKey, { locale: "pt-BR" });

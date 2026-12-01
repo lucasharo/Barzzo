@@ -14,6 +14,7 @@ import {
   Modal,
 } from "@barzzo/ui";
 import { MercadoPagoCardForm } from "../../components/MercadoPagoCardForm";
+import { MercadoPagoCartaoSalvoForm } from "../../components/MercadoPagoCartaoSalvoForm";
 import { criarClienteSupabaseBrowser } from "@barzzo/supabase";
 import { obterMembroAtual } from "../../lib/unidade-atual";
 import { chamarApi } from "../../lib/api";
@@ -55,6 +56,7 @@ type CartaoSalvo = {
 export default function PaginaAssinaturaParceiro() {
   const [carregando, setCarregando] = React.useState(true);
   const [barbearia, setBarbearia] = React.useState<Barbearia | null>(null);
+  const [emailUsuarioAtual, setEmailUsuarioAtual] = React.useState("");
   const [planos, setPlanos] = React.useState<Plano[]>([]);
   const [assinaturaAtual, setAssinaturaAtual] = React.useState<Assinatura | null>(null);
   const [ciclo, setCiclo] = React.useState<CicloAssinatura>("semestral");
@@ -76,7 +78,8 @@ export default function PaginaAssinaturaParceiro() {
   const [modalTrocarCartaoAberto, setModalTrocarCartaoAberto] = React.useState(false);
   const [usandoNovoCartaoNoUpgrade, setUsandoNovoCartaoNoUpgrade] = React.useState(false);
   const [selecionandoCartaoParaUpgrade, setSelecionandoCartaoParaUpgrade] = React.useState(false);
-  const [cartaoUpgradeEmSelecao, setCartaoUpgradeEmSelecao] = React.useState<string | null>(null);
+  const [cartaoParaAssinatura, setCartaoParaAssinatura] = React.useState<CartaoSalvo | null>(null);
+  const [emailParaAssinatura, setEmailParaAssinatura] = React.useState("");
 
   // Campos de Cartão
   const cartaoPrincipal = cartoesSalvos.find((cartao) => cartao.principal) || null;
@@ -101,6 +104,7 @@ export default function PaginaAssinaturaParceiro() {
       } = await supabase.auth.getSession();
 
       if (!session) return;
+      setEmailUsuarioAtual(session.user.email || "");
 
       // 1. Obter barbearia
       const { data: membro } = await obterMembroAtual(supabase, session.user.id, "barbearia_id, papel");
@@ -179,10 +183,12 @@ export default function PaginaAssinaturaParceiro() {
   const limparFormularioCartao = () => {
     setUsandoNovoCartaoNoUpgrade(false);
     setSelecionandoCartaoParaUpgrade(false);
+    setCartaoParaAssinatura(null);
+    setEmailParaAssinatura("");
   };
 
   // 1. Ação para Assinar ou Fazer Upgrade com Cartão
-  async function lidarComConfirmarAssinaturaOuUpgrade(cardToken?: string, payerEmail?: string) {
+  async function lidarComConfirmarAssinaturaOuUpgrade(cardToken: string, payerEmail: string, cardId: string) {
     if (!barbearia || !planoAlvo) return;
 
     try {
@@ -199,7 +205,7 @@ export default function PaginaAssinaturaParceiro() {
           plano_identificador: planoAlvo.identificador,
           ciclo,
           card_token: cardToken,
-          card_id: cardToken ? undefined : cartaoPrincipal?.id,
+          card_id: cardId,
           payer_email: payerEmail,
         }),
       });
@@ -216,6 +222,46 @@ export default function PaginaAssinaturaParceiro() {
       await carregarCartoes();
     } catch (err: any) {
       setErroPagamento(traduzirErro(err, "Não foi possível concluir a assinatura. Confira os dados do cartão e tente novamente."));
+    } finally {
+      setProcessando(false);
+    }
+  }
+
+  async function lidarComNovoCartaoParaAssinatura(cardToken: string, paymentMethodId: string, payerEmail: string) {
+    if (!barbearia) return;
+    try {
+      setProcessando(true);
+      setErroPagamento(null);
+      const response = await chamarApi("/api/salvar-cartao", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          barbearia_id: barbearia.id,
+          card_token: cardToken,
+          email: payerEmail || barbearia.email,
+          brand: paymentMethodId,
+        }),
+      });
+      const data = await response.json();
+      if (!response.ok || !data.sucesso || !data.card_id) {
+        throw new Error(data.error || "Não foi possível salvar o cartão.");
+      }
+
+      const card: CartaoSalvo = {
+        id: String(data.card_id),
+        ultimos_digitos: String(data.last_four || ""),
+        bandeira: String(data.brand || paymentMethodId || "Cartão"),
+        validade_mes: null,
+        validade_ano: null,
+        principal: Boolean(data.principal),
+      };
+      setCartoesSalvos((atuais) => [...atuais.filter((item) => item.id !== card.id), card]);
+      setCartaoParaAssinatura(card);
+      setEmailParaAssinatura(payerEmail || emailUsuarioAtual);
+      setUsandoNovoCartaoNoUpgrade(false);
+      setSucesso("Cartão salvo. Informe o código de segurança para validar a cobrança.");
+    } catch (err: any) {
+      setErroPagamento(traduzirErro(err, "Não foi possível salvar o cartão. Confira os dados e tente novamente."));
     } finally {
       setProcessando(false);
     }
@@ -282,33 +328,10 @@ export default function PaginaAssinaturaParceiro() {
   }
 
   async function selecionarCartaoParaUpgrade(cartao: CartaoSalvo) {
-    if (!barbearia) return;
-    try {
-      setCartaoUpgradeEmSelecao(cartao.id);
-      setErroPagamento(null);
-      const response = await chamarApi("/api/tornar-cartao-principal", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ barbearia_id: barbearia.id, card_id: cartao.id }),
-      });
-      const data = await response.json();
-      if (!response.ok) throw new Error(data.error || "Não foi possível selecionar este cartão.");
-
-      setBarbearia((atual) => atual ? {
-        ...atual,
-        mercado_pago_card_id: cartao.id,
-        mercado_pago_card_last_four: cartao.ultimos_digitos,
-        mercado_pago_card_brand: cartao.bandeira,
-        recorrencia_ativa: Boolean(atual.recorrencia_ativa),
-      } : atual);
-      setSelecionandoCartaoParaUpgrade(false);
-      await carregarDados();
-      await carregarCartoes();
-    } catch (err: any) {
-      setErroPagamento(traduzirErro(err, "Não foi possível selecionar este cartão."));
-    } finally {
-      setCartaoUpgradeEmSelecao(null);
-    }
+    setErroPagamento(null);
+    setCartaoParaAssinatura(cartao);
+    setEmailParaAssinatura(emailUsuarioAtual);
+    setSelecionandoCartaoParaUpgrade(false);
   }
 
   async function lidarComExcluirCartao(cartao: CartaoSalvo) {
@@ -823,8 +846,7 @@ export default function PaginaAssinaturaParceiro() {
                     type="button"
                     variante="fantasma"
                     leftIcon={<CreditCard className="h-5 w-5 text-[#B45A2B]" aria-hidden="true" />}
-                    carregando={cartaoUpgradeEmSelecao === cartao.id}
-                    disabled={Boolean(cartaoUpgradeEmSelecao)}
+                    disabled={processando}
                     onClick={() => void selecionarCartaoParaUpgrade(cartao)}
                     className="w-full min-h-[56px] justify-start rounded-xl border border-[#B45A2B]/30 px-4 text-left"
                   >
@@ -852,6 +874,38 @@ export default function PaginaAssinaturaParceiro() {
                 >
                   Voltar ao cartão atual
                 </Button>
+              </div>
+            ) : cartaoParaAssinatura && !usandoNovoCartaoNoUpgrade ? (
+              <div className="flex flex-col gap-4">
+                <div className="flex items-center justify-between rounded-xl border border-[#B45A2B]/30 p-3">
+                  <div className="flex items-center gap-2.5">
+                    <CreditCard className="h-5 w-5 text-[#B45A2B]" aria-hidden="true" />
+                    <strong className="text-sm capitalize">{cartaoParaAssinatura.bandeira} final {cartaoParaAssinatura.ultimos_digitos}</strong>
+                  </div>
+                  <Button
+                    type="button"
+                    variante="fantasma"
+                    tamanho="sm"
+                    leftIcon={<ArrowLeft className="h-4 w-4" aria-hidden="true" />}
+                    disabled={processando}
+                    onClick={() => {
+                      setCartaoParaAssinatura(null);
+                      setEmailParaAssinatura("");
+                      setErroPagamento(null);
+                    }}
+                  >
+                    Trocar cartão
+                  </Button>
+                </div>
+                <MercadoPagoCartaoSalvoForm
+                  idPrefix="assinatura-cartao-salvo"
+                  cardId={cartaoParaAssinatura.id}
+                  initialEmail={emailParaAssinatura || emailUsuarioAtual || barbearia.email || ""}
+                  loading={processando}
+                  submitLabel={`Confirmar e pagar ${formatarMoeda(valorFinalACobrar)}`}
+                  onToken={(token, payerEmail) => lidarComConfirmarAssinaturaOuUpgrade(token, payerEmail, cartaoParaAssinatura.id)}
+                  onCancel={() => setModalUpgradeAberto(false)}
+                />
               </div>
             ) : cartaoPrincipal && !usandoNovoCartaoNoUpgrade ? (
               /* Cartão principal escolhido */
@@ -901,7 +955,11 @@ export default function PaginaAssinaturaParceiro() {
                     leftIcon={<Lock className="h-4 w-4" aria-hidden="true" />}
                     carregando={processando}
                     disabled={processando}
-                    onClick={() => lidarComConfirmarAssinaturaOuUpgrade()}
+                    onClick={() => {
+                      setErroPagamento(null);
+                      setCartaoParaAssinatura(cartaoPrincipal);
+                      setEmailParaAssinatura(emailUsuarioAtual);
+                    }}
                   >
                     Confirmar e Pagar {formatarMoeda(valorFinalACobrar)}
                   </Button>
@@ -932,7 +990,7 @@ export default function PaginaAssinaturaParceiro() {
                   amount={valorFinalACobrar}
                   loading={processando}
                   submitLabel={`Assinar e ativar ${formatarMoeda(valorFinalACobrar)}`}
-                  onToken={(token, _paymentMethodId, payerEmail) => lidarComConfirmarAssinaturaOuUpgrade(token, payerEmail)}
+                  onToken={(token, paymentMethodId, payerEmail) => lidarComNovoCartaoParaAssinatura(token, paymentMethodId, payerEmail)}
                   onCancel={() => setModalUpgradeAberto(false)}
                 />
               </div>

@@ -1,15 +1,14 @@
 import { randomUUID } from 'node:crypto';
 import { createClient } from '@supabase/supabase-js';
 import {
-  criarTokenDeCartaoSalvo,
   ehEmailTesteLegado,
   obterEmailClienteMercadoPago,
   obterEmailPagadorMercadoPago,
-  obterOuCriarClienteMercadoPago,
   requisitarMercadoPago,
   sanitizarRespostaMercadoPago,
 } from './_mercado-pago.js';
 import { aplicarCors, exigirGestorDaBarbearia, obterUrlWebhookMercadoPago } from './_seguranca.js';
+import { listarCartoesMercadoPago } from './_mercado-pago-cartoes.js';
 
 function obterUrlRetorno(req) {
   const subscriptionBackUrl = process.env.APP_URL || process.env.PUBLIC_APP_URL ||
@@ -37,6 +36,9 @@ export default async function handler(req, res) {
     }
     if (!['mensal', 'semestral'].includes(ciclo)) {
       return res.status(400).json({ error: 'Ciclo de assinatura inválido.' });
+    }
+    if (!card_id || !card_token) {
+      return res.status(400).json({ error: 'Informe o código de segurança do cartão para validar a primeira cobrança.' });
     }
 
     const mpAccessToken = process.env.MERCADO_PAGO_ACCESS_TOKEN;
@@ -88,55 +90,28 @@ export default async function handler(req, res) {
     let lastFour = barbearia.mercado_pago_card_last_four;
     let emailClienteMP = customerId ? await obterEmailClienteMercadoPago(mpAccessToken, customerId) : null;
     if (process.env.VERCEL_ENV !== 'production' && customerId && ehEmailTesteLegado(emailClienteMP)) {
-      if (!card_token || !payer_email) {
-        return res.status(409).json({ error: 'Esse cartão usa um e-mail de teste antigo. Cadastre novamente o cartão com o e-mail do comprador de teste do Mercado Pago.' });
+      if (!payer_email) {
+        return res.status(409).json({ error: 'Informe o e-mail do comprador de teste do Mercado Pago junto com o código de segurança do cartão.' });
       }
-      const novoCliente = await obterOuCriarClienteMercadoPago(mpAccessToken, payer_email.trim());
-      if (!novoCliente.ok || !novoCliente.id) return res.status(502).json({ error: 'Não foi possível recriar o cofre com o e-mail válido do comprador de teste.' });
-      customerId = novoCliente.id;
       emailClienteMP = payer_email.trim();
     }
     const emailInformado = process.env.VERCEL_ENV === 'production'
       ? barbearia.email || ''
-      : emailClienteMP || payer_email || barbearia.email || '';
+      : payer_email || emailClienteMP || barbearia.email || '';
     const emailPagador = obterEmailPagadorMercadoPago(emailInformado, barbearia_id);
     if (!emailPagador) {
       return res.status(400).json({ error: 'Informe o e-mail do comprador de teste do Mercado Pago.' });
-    }
-
-    if (card_token) {
-      if (!customerId) {
-        const customer = await obterOuCriarClienteMercadoPago(mpAccessToken, emailPagador);
-        if (!customer.ok || !customer.id) {
-          return res.status(502).json({ error: 'Não foi possível criar o cofre seguro do cartão no Mercado Pago.' });
-        }
-        customerId = customer.id;
-      }
-
-      const savedCard = await requisitarMercadoPago(`/v1/customers/${encodeURIComponent(customerId)}/cards`, mpAccessToken, {
-        method: 'POST',
-        body: JSON.stringify({ token: card_token }),
-      });
-      if (!savedCard.ok || !savedCard.dados?.id) {
-        const diagnostico = { status_http: savedCard.status, resposta: sanitizarRespostaMercadoPago(savedCard.dados) };
-        console.error('[Assinatura Mercado Pago] falha ao salvar cartão tokenizado', JSON.stringify(diagnostico));
-        return res.status(502).json({ error: 'O Mercado Pago não conseguiu salvar esse cartão. Confira os dados e tente novamente.' });
-      }
-      selectedCardId = String(savedCard.dados.id);
-      brand = savedCard.dados.payment_method?.id || brand;
-      lastFour = savedCard.dados.last_four_digits || lastFour;
     }
 
     if (!customerId || !selectedCardId) {
       return res.status(400).json({ error: 'Selecione ou cadastre um cartão para a assinatura.' });
     }
 
-    const token = await criarTokenDeCartaoSalvo(mpAccessToken, selectedCardId);
-    if (!token.ok || !token.dados?.id) {
-      const diagnostico = { status_http: token.status, resposta: sanitizarRespostaMercadoPago(token.dados) };
-      console.error('[Assinatura Mercado Pago] falha ao preparar cartão salvo', JSON.stringify(diagnostico));
-      return res.status(502).json({ error: 'Não foi possível preparar o cartão salvo para a cobrança recorrente.' });
-    }
+    const cartoesSalvos = await listarCartoesMercadoPago(customerId, mpAccessToken);
+    const cartaoSelecionado = cartoesSalvos.find((cartao) => String(cartao.id) === String(selectedCardId));
+    if (!cartaoSelecionado) return res.status(400).json({ error: 'O cartão selecionado não está salvo no cofre desta barbearia.' });
+    brand = cartaoSelecionado.payment_method?.id || brand;
+    lastFour = cartaoSelecionado.last_four_digits || lastFour;
 
     const assinaturaId = randomUUID();
     const referencia = JSON.stringify({
@@ -171,7 +146,7 @@ export default async function handler(req, res) {
         reason: `Barzzo - ${plano.nome} (${ciclo === 'semestral' ? 'Semestral' : 'Mensal'})`,
         external_reference: referencia,
         payer_email: emailPagador,
-        card_token_id: token.dados.id,
+        card_token_id: card_token,
         auto_recurring: {
           frequency: meses,
           frequency_type: 'months',

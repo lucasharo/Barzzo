@@ -186,12 +186,21 @@ describe("API de pagamentos do Parceiro", () => {
     expect(codigo).not.toContain("MP_DEV_");
   });
 
-  it("cria assinatura recorrente nativa usando token efêmero do cartão salvo", () => {
+  it("cria assinatura recorrente com token de cartão salvo validado no campo seguro de CVV", () => {
     const codigo = rota("assinar-com-cartao.js");
-    expect(codigo).toContain("criarTokenDeCartaoSalvo(mpAccessToken, selectedCardId)");
-    expect(codigo).toContain("card_token_id: token.dados.id");
+    expect(codigo).toContain("if (!card_id || !card_token)");
+    expect(codigo).toContain("listarCartoesMercadoPago(customerId, mpAccessToken)");
+    expect(codigo).toContain("card_token_id: card_token");
+    expect(codigo).not.toContain("criarTokenDeCartaoSalvo(mpAccessToken, selectedCardId)");
     expect(codigo).toContain("frequency_type: 'months'");
     expect(codigo).toContain("status: 'authorized'");
+  });
+
+  it("gera token de cartão salvo com o CVV em campo seguro do Mercado Pago", () => {
+    const codigo = readFileSync(new URL("../../apps/parceiro/src/components/MercadoPagoCartaoSalvoForm.tsx", import.meta.url), "utf8");
+    expect(codigo).toContain('mp.fields.create("securityCode"');
+    expect(codigo).toContain("mp.fields.createCardToken({ cardId })");
+    expect(codigo).not.toContain("securityCode: string");
   });
 
   it("monta os campos seguros do cartão no formato CardForm do Mercado Pago", () => {
