@@ -1,6 +1,7 @@
 import { createClient } from '@supabase/supabase-js';
 import { aplicarCors, exigirGestorDaBarbearia } from './_seguranca.js';
 import { conciliarAssinatura } from './_conciliacao.js';
+import { obterEmailPagadorMercadoPago } from './_mercado-pago.js';
 
 export default async function handler(req, res) {
   if (aplicarCors(req, res)) return;
@@ -21,6 +22,7 @@ export default async function handler(req, res) {
     if (emAndamento?.mercado_pago_subscription_id) {
       await conciliarAssinatura(emAndamento.mercado_pago_subscription_id);
     }
+    const { data: barbearia } = await supabase.from('barbearias').select('email').eq('id', barbeariaId).maybeSingle();
     const { data: assinatura, error } = await supabase.from('assinaturas')
       .select('id, plano_id, ciclo, status, data_fim')
       .eq('barbearia_id', barbeariaId).order('criado_em', { ascending: false }).limit(1).maybeSingle();
@@ -31,6 +33,7 @@ export default async function handler(req, res) {
       plano_id: assinatura?.plano_id || null,
       ciclo: assinatura?.ciclo || null,
       data_fim: assinatura?.data_fim || null,
+      email_pagador: obterEmailPagadorMercadoPago(barbearia?.email, barbeariaId),
     });
   } catch (error) {
     console.error('[Assinatura] Falha ao consultar estado local:', error?.message || 'Erro inesperado');

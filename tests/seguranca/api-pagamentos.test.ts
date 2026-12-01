@@ -44,9 +44,8 @@ describe("API de pagamentos do Parceiro", () => {
   it("toda rota de assinatura exige gestor da barbearia e aplica CORS", () => {
     for (const arquivo of [
       "assinar-com-cartao.js",
-      "salvar-cartao.js",
+      "trocar-cartao-renovacao.js",
       "cancelar-assinatura.js",
-      "remover-cartao.js",
       "verificar-assinatura.js",
     ]) {
       const codigo = rota(arquivo);
@@ -165,49 +164,46 @@ describe("API de pagamentos do Parceiro", () => {
       expect(codigo).toContain("status: 'cancelled'");
       expect(codigo).not.toContain("status: 'canceled'");
     }
-    for (const arquivo of ["cancelar-assinatura.js", "remover-cartao.js"]) {
-      expect(rota(arquivo), arquivo).toContain("encerrarAssinaturas(");
-    }
   });
 
-  it("cria assinatura recorrente com cartão salvo ou token novo validado uma vez no campo seguro de CVV", () => {
+  it("aceita apenas cartão digitado na contratação, sem cartão salvo", () => {
     const codigo = rota("assinar-com-cartao.js");
     expect(codigo).toContain("if (!card_token && !simular)");
-    expect(codigo).toContain("const cartaoNovo = Boolean(novo_cartao)");
-    expect(codigo).toContain("if (cartaoNovo)");
-    expect(codigo).toContain("let idCartaoAutorizado = preapproval.dados.card_id");
-    expect(codigo).toContain("listarCartoesMercadoPago(customerId, mpAccessToken)");
     expect(codigo).toContain("card_token_id: card_token");
-    expect(codigo).not.toContain("criarTokenDeCartaoSalvo(mpAccessToken, selectedCardId)");
+    expect(codigo).toContain("obterCartaoDaAssinatura(");
     expect(codigo).toContain("frequency_type: 'months'");
     expect(codigo).toContain("status: 'authorized'");
+    expect(codigo).not.toContain("novo_cartao");
+    expect(codigo).not.toMatch(/card_id/);
+    expect(codigo).not.toContain("listarCartoesMercadoPago");
+    expect(codigo).not.toContain("criarTokenDeCartaoSalvo");
+  });
+
+  it("troca o cartão da renovação por PUT no preapproval, sem cobrança", () => {
+    const codigo = rota("trocar-cartao-renovacao.js");
+    expect(codigo).toContain("method: 'PUT', body: JSON.stringify({ card_token_id: card_token })");
+    expect(codigo).not.toContain("transaction_amount");
+    expect(codigo).not.toContain("/v1/payments");
+    expect(codigo).toContain("obterCartaoDaAssinatura(");
   });
 
   it("envia o token do novo cartão direto à assinatura sem cadastrar e pedir outro CVV", () => {
     const codigo = readFileSync(new URL("../../apps/parceiro/src/pages/assinatura/Assinatura.tsx", import.meta.url), "utf8");
     const inicio = codigo.indexOf("async function lidarComNovoCartaoParaAssinatura");
-    const fim = codigo.indexOf("// 2. Ação para Salvar/Trocar Cartão de Renovação", inicio);
+    const fim = codigo.indexOf("// 2. Trocar o cartão que renova", inicio);
     const fluxoNovoCartao = codigo.slice(inicio, fim);
     expect(fluxoNovoCartao).toContain('chamarApi("/api/assinar-com-cartao"');
     expect(fluxoNovoCartao).toContain("card_token: cardToken");
     expect(fluxoNovoCartao).not.toContain('chamarApi("/api/salvar-cartao"');
-    expect(fluxoNovoCartao).not.toContain("Informe o código de segurança");
   });
 
-  it("só permite cadastrar cartão novo dentro do fluxo de assinatura", () => {
+  it("a tela não lista nem escolhe cartões salvos", () => {
     const codigo = readFileSync(new URL("../../apps/parceiro/src/pages/assinatura/Assinatura.tsx", import.meta.url), "utf8");
-    expect(codigo).not.toContain("modalTrocarCartaoAberto");
-    expect(codigo).not.toContain("lidarComTrocarCartao");
-    expect(codigo.match(/Cadastrar novo cartão/g)).toHaveLength(1);
-    expect(codigo).toContain('aria-label="Selecionar cartão para assinatura"');
-  });
-
-  it("gera token de cartão salvo com o CVV em campo seguro do Mercado Pago", () => {
-    const codigo = readFileSync(new URL("../../apps/parceiro/src/components/MercadoPagoCartaoSalvoForm.tsx", import.meta.url), "utf8");
-    expect(codigo).toContain('mp.fields.create("securityCode"');
-    expect(codigo).toContain("mp.fields.createCardToken({ cardId })");
-    expect(codigo).not.toContain("securityCode: string");
-    expect(codigo).not.toContain("initialEmail");
+    expect(codigo).not.toContain("MercadoPagoCartaoSalvoForm");
+    expect(codigo).not.toContain("/api/listar-cartoes");
+    expect(codigo).not.toContain("/api/remover-cartao");
+    expect(codigo).not.toContain("/api/tornar-cartao-principal");
+    expect(codigo).toContain('chamarApi("/api/trocar-cartao-renovacao"');
   });
 
   it("monta os campos seguros do cartão no formato CardForm do Mercado Pago", () => {
@@ -220,18 +216,6 @@ describe("API de pagamentos do Parceiro", () => {
     expect(codigo).toContain("disabled={loading || !camposProntos}");
     expect(codigo).toContain('type="hidden" value={cardholderEmail}');
     expect(codigo).not.toContain('placeholder: "E-mail"');
-  });
-
-  it("deixa o erro ao excluir cartão visível no próprio bottom sheet", () => {
-    const codigo = readFileSync(new URL("../../apps/parceiro/src/pages/assinatura/Assinatura.tsx", import.meta.url), "utf8");
-    expect(codigo).toContain("{erroCartoes && <Alert variante=\"erro\" role=\"alert\"><AlertDescription>{erroCartoes}</AlertDescription></Alert>}");
-    const api = rota("remover-cartao.js");
-    expect(api).toContain("'Content-Type': 'application/json'");
-    expect(api).toContain("erroMercadoPago('excluir o cartão'");
-    expect(api).toContain("encerrarAssinaturas(");
-    expect(api).not.toContain("criarTokenDeCartaoSalvo");
-    expect(api).toContain("recorrencia_ativa: false");
-    expect(codigo).toContain("Excluir o cartão principal cancela a renovação automática.");
   });
 
   it("não agenda cobrança recorrente local", () => {

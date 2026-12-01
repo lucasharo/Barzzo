@@ -14,49 +14,29 @@ import {
   Modal,
 } from "@barzzo/ui";
 import { MercadoPagoCardForm } from "../../components/MercadoPagoCardForm";
-import { MercadoPagoCartaoSalvoForm } from "../../components/MercadoPagoCartaoSalvoForm";
 import { criarClienteSupabaseBrowser } from "@barzzo/supabase";
 import { obterMembroAtual } from "../../lib/unidade-atual";
 import { chamarApi } from "../../lib/api";
 import type { Barbearia, Plano, Assinatura, CicloAssinatura } from "@barzzo/tipos";
 import { verificarAcessoPlano } from "@barzzo/dominio";
-import {
-  traduzirErro,
-  formatarData,
-} from "@barzzo/utilitarios";
+import { traduzirErro, formatarData } from "@barzzo/utilitarios";
 import {
   CreditCard,
   Check,
-  ArrowLeft,
   ShieldCheck,
   Clock,
-  Sparkles,
-  ArrowRight,
+  Store,
+  ArrowUpRight,
   AlertCircle,
   Users,
-  Store,
-  RefreshCw,
-  Plus,
-  Trash2,
-  Lock,
-  ArrowUpRight,
   Ban,
-  MoreHorizontal,
+  RefreshCw,
 } from "lucide-react";
-
-type CartaoSalvo = {
-  id: string;
-  ultimos_digitos: string;
-  bandeira: string;
-  validade_mes: number | null;
-  validade_ano: number | null;
-  principal: boolean;
-};
 
 export default function PaginaAssinaturaParceiro() {
   const [carregando, setCarregando] = React.useState(true);
   const [barbearia, setBarbearia] = React.useState<Barbearia | null>(null);
-  const [emailPagadorMercadoPago, setEmailPagadorMercadoPago] = React.useState("");
+  const [emailPagador, setEmailPagador] = React.useState("");
   const [planos, setPlanos] = React.useState<Plano[]>([]);
   const [assinaturaAtual, setAssinaturaAtual] = React.useState<Assinatura | null>(null);
   const [ciclo, setCiclo] = React.useState<CicloAssinatura>("semestral");
@@ -64,24 +44,13 @@ export default function PaginaAssinaturaParceiro() {
   const [sucesso, setSucesso] = React.useState<string | null>(null);
   const [erro, setErro] = React.useState<string | null>(null);
   const [erroPagamento, setErroPagamento] = React.useState<string | null>(null);
-  const [cartoesSalvos, setCartoesSalvos] = React.useState<CartaoSalvo[]>([]);
-  const [erroCartoes, setErroCartoes] = React.useState<string | null>(null);
-  const [carregandoCartoes, setCarregandoCartoes] = React.useState(false);
-  const [cartaoNoMenu, setCartaoNoMenu] = React.useState<CartaoSalvo | null>(null);
-  const [confirmandoExclusao, setConfirmandoExclusao] = React.useState(false);
-  const [acaoCartaoEmAndamento, setAcaoCartaoEmAndamento] = React.useState(false);
+  const [erroTroca, setErroTroca] = React.useState<string | null>(null);
 
   // Modais
   const [planoAlvo, setPlanoAlvo] = React.useState<Plano | null>(null);
   const [modalUpgradeAberto, setModalUpgradeAberto] = React.useState(false);
   const [modalCancelarAberto, setModalCancelarAberto] = React.useState(false);
-  const [usandoNovoCartaoNoUpgrade, setUsandoNovoCartaoNoUpgrade] = React.useState(false);
-  const [selecionandoCartaoParaUpgrade, setSelecionandoCartaoParaUpgrade] = React.useState(false);
-  const [cartaoParaAssinatura, setCartaoParaAssinatura] = React.useState<CartaoSalvo | null>(null);
-
-  // Campos de Cartão
-  const cartaoPrincipal = cartoesSalvos.find((cartao) => cartao.principal) || null;
-  const outrosCartoesSalvos = cartoesSalvos.filter((cartao) => cartao.id !== cartaoPrincipal?.id);
+  const [modalTrocarCartaoAberto, setModalTrocarCartaoAberto] = React.useState(false);
 
   const formatarMoeda = (val: number) =>
     new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(val || 0);
@@ -138,11 +107,7 @@ export default function PaginaAssinaturaParceiro() {
         .limit(1)
         .maybeSingle();
 
-      if (assDb) {
-        setAssinaturaAtual(assDb as Assinatura);
-      } else {
-        setAssinaturaAtual(null);
-      }
+      setAssinaturaAtual(assDb ? (assDb as Assinatura) : null);
     } catch {
       setErro("Falha ao carregar planos e assinatura.");
     } finally {
@@ -154,75 +119,16 @@ export default function PaginaAssinaturaParceiro() {
     carregarDados();
   }, [carregarDados]);
 
-  const carregarCartoes = React.useCallback(async () => {
+  // E-mail do titular usado pelo Mercado Pago (no DEV é o comprador de teste).
+  React.useEffect(() => {
     if (!barbearia?.id) return;
-    try {
-      setCarregandoCartoes(true);
-      setErroCartoes(null);
-      const response = await chamarApi(`/api/listar-cartoes?barbearia_id=${encodeURIComponent(barbearia.id)}`);
-      const data = await response.json();
-      if (!response.ok) throw new Error(data.error || "Não foi possível carregar os cartões.");
-      setCartoesSalvos(Array.isArray(data.cartoes) ? data.cartoes : []);
-      setEmailPagadorMercadoPago(String(data.email_pagador || ""));
-      if (data.cartao_legado_invalido) {
-        setErroCartoes("O cartão cadastrado anteriormente não está salvo no Mercado Pago. Cadastre um cartão válido para ativar as renovações.");
-      }
-    } catch (err: any) {
-      setErroCartoes(traduzirErro(err, "Não foi possível carregar os cartões salvos."));
-    } finally {
-      setCarregandoCartoes(false);
-    }
+    chamarApi(`/api/verificar-assinatura?barbearia_id=${encodeURIComponent(barbearia.id)}`)
+      .then((resposta) => resposta.json())
+      .then((dados) => setEmailPagador(String(dados.email_pagador || "")))
+      .catch(() => setEmailPagador(""));
   }, [barbearia?.id]);
 
-  React.useEffect(() => {
-    if (barbearia?.id) void carregarCartoes();
-  }, [barbearia?.id, carregarCartoes]);
-
-  const limparFormularioCartao = () => {
-    setUsandoNovoCartaoNoUpgrade(false);
-    setSelecionandoCartaoParaUpgrade(false);
-    setCartaoParaAssinatura(null);
-  };
-
-  // 1. Ação para Assinar ou Fazer Upgrade com Cartão
-  async function lidarComConfirmarAssinaturaOuUpgrade(cardToken: string, cardId: string) {
-    if (!barbearia || !planoAlvo) return;
-
-    try {
-      setProcessando(true);
-      setErro(null);
-      setErroPagamento(null);
-      setSucesso(null);
-
-      const resp = await chamarApi("/api/assinar-com-cartao", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          barbearia_id: barbearia.id,
-          plano_identificador: planoAlvo.identificador,
-          ciclo,
-          card_token: cardToken,
-          card_id: cardId,
-        }),
-      });
-
-      const data = await resp.json();
-      if (!resp.ok) {
-        throw new Error(data.error || "Erro ao processar a assinatura.");
-      }
-
-      setSucesso(data.mensagem || "Plano ativado com sucesso! A renovação automática está ativa.");
-      setModalUpgradeAberto(false);
-      limparFormularioCartao();
-      await carregarDados();
-      await carregarCartoes();
-    } catch (err: any) {
-      setErroPagamento(traduzirErro(err, "Não foi possível concluir a assinatura. Confira os dados do cartão e tente novamente."));
-    } finally {
-      setProcessando(false);
-    }
-  }
-
+  // 1. Assinar ou fazer upgrade: sempre com o cartão digitado no formulário seguro
   async function lidarComNovoCartaoParaAssinatura(cardToken: string, paymentMethodId: string) {
     if (!barbearia || !planoAlvo) return;
     try {
@@ -236,7 +142,6 @@ export default function PaginaAssinaturaParceiro() {
           plano_identificador: planoAlvo.identificador,
           ciclo,
           card_token: cardToken,
-          novo_cartao: true,
           payment_method_id: paymentMethodId,
         }),
       });
@@ -247,9 +152,7 @@ export default function PaginaAssinaturaParceiro() {
 
       setSucesso(data.mensagem || "Plano ativado com sucesso! A renovação automática está ativa.");
       setModalUpgradeAberto(false);
-      limparFormularioCartao();
       await carregarDados();
-      await carregarCartoes();
     } catch (err: any) {
       setErroPagamento(traduzirErro(err, "Não foi possível concluir a assinatura. Confira os dados do cartão e tente novamente."));
     } finally {
@@ -257,62 +160,38 @@ export default function PaginaAssinaturaParceiro() {
     }
   }
 
-  async function lidarComDefinirCartaoPrincipal(cartao: CartaoSalvo) {
+  // 2. Trocar o cartão que renova a assinatura, sem cobrança
+  async function lidarComTrocarCartaoRenovacao(cardToken: string, paymentMethodId: string) {
     if (!barbearia) return;
     try {
-      setAcaoCartaoEmAndamento(true);
-      const response = await chamarApi("/api/tornar-cartao-principal", {
+      setProcessando(true);
+      setErroTroca(null);
+      const response = await chamarApi("/api/trocar-cartao-renovacao", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ barbearia_id: barbearia.id, card_id: cartao.id }),
+        body: JSON.stringify({
+          barbearia_id: barbearia.id,
+          card_token: cardToken,
+          payment_method_id: paymentMethodId,
+        }),
       });
       const data = await response.json();
-      if (!response.ok) throw new Error(data.error || "Não foi possível definir o cartão principal.");
-      setSucesso(`Cartão final ${cartao.ultimos_digitos} definido para as cobranças da assinatura.`);
-      setCartaoNoMenu(null);
+      if (!response.ok) throw new Error(data.error || "Não foi possível trocar o cartão.");
+      setSucesso(
+        data.cartao?.final
+          ? `Cartão da renovação alterado para o final ${data.cartao.final}.`
+          : "Cartão da renovação alterado."
+      );
+      setModalTrocarCartaoAberto(false);
       await carregarDados();
-      await carregarCartoes();
     } catch (err: any) {
-      setErroCartoes(traduzirErro(err, "Não foi possível definir o cartão principal."));
+      setErroTroca(traduzirErro(err, "Não foi possível trocar o cartão da renovação."));
     } finally {
-      setAcaoCartaoEmAndamento(false);
+      setProcessando(false);
     }
   }
 
-  async function selecionarCartaoParaUpgrade(cartao: CartaoSalvo) {
-    setErroPagamento(null);
-    setCartaoParaAssinatura(cartao);
-    setSelecionandoCartaoParaUpgrade(false);
-  }
-
-  async function lidarComExcluirCartao(cartao: CartaoSalvo) {
-    if (!barbearia) return;
-    try {
-      setErroCartoes(null);
-      setAcaoCartaoEmAndamento(true);
-      const response = await chamarApi("/api/remover-cartao", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ barbearia_id: barbearia.id, card_id: cartao.id }),
-      });
-      const data = await response.json();
-      if (!response.ok) throw new Error(data.error || "Não foi possível excluir o cartão.");
-      const cancelouRenovacao = cartao.principal && barbearia.recorrencia_ativa;
-      setSucesso(data.aviso || (cancelouRenovacao
-        ? `Cartão final ${cartao.ultimos_digitos} excluído. Renovação automática cancelada; seu acesso segue ativo até o fim do ciclo.`
-        : `Cartão final ${cartao.ultimos_digitos} excluído.`));
-      setCartaoNoMenu(null);
-      setConfirmandoExclusao(false);
-      await carregarDados();
-      await carregarCartoes();
-    } catch (err: any) {
-      setErroCartoes(traduzirErro(err, "Não foi possível excluir o cartão."));
-    } finally {
-      setAcaoCartaoEmAndamento(false);
-    }
-  }
-
-  // 3. Ação para Cancelar Renovação Automática
+  // 3. Cancelar a renovação automática
   async function lidarComCancelarAssinatura() {
     if (!barbearia) return;
 
@@ -416,6 +295,10 @@ export default function PaginaAssinaturaParceiro() {
   }
   const valorFinalACobrar = Math.max(0.01, Number((precoNovoPlano - creditoRestante).toFixed(2)));
 
+  const cartaoRenovacao = barbearia.mercado_pago_card_last_four
+    ? `${barbearia.mercado_pago_card_brand || "Cartão"} final ${barbearia.mercado_pago_card_last_four}`
+    : null;
+
   return (
     <div data-mp-subscriptions-page="without-plan-authorized" className="flex flex-col gap-8 pb-12 max-w-5xl mx-auto">
       {erro && (
@@ -466,7 +349,7 @@ export default function PaginaAssinaturaParceiro() {
             ) : ativa && assinaturaAtual ? (
               <>
                 <strong className="block font-bold text-sm">
-                  {assinaturaAtual.planos?.nome || "Plano Ativo"} ({assinaturaAtual.ciclo === "semestral" ? "Semestral" : "Mensal"})
+                  {assinaturaAtual.planos?.nome || "Plano Ativo"} ({assinaturaAtual.ciclo === "semestral" ? "Semestral" : assinaturaAtual.ciclo === "anual" ? "Anual" : "Mensal"})
                 </strong>
                 <span>
                   {barbearia.recorrencia_ativa
@@ -486,73 +369,45 @@ export default function PaginaAssinaturaParceiro() {
         </div>
       </div>
 
-      {/* Cartões salvos para renovação automática */}
-      <section className="flex flex-col gap-3" aria-labelledby="cartoes-assinatura-titulo">
+      {/* Cartão que renova a assinatura */}
+      <section className="flex flex-col gap-3" aria-labelledby="cartao-renovacao-titulo">
         <div>
-          <h2 id="cartoes-assinatura-titulo" className="text-sm font-bold">Cartões de renovação</h2>
-          <p className="text-xs opacity-70 mt-1">As cobranças da assinatura serão feitas no cartão principal.</p>
+          <h2 id="cartao-renovacao-titulo" className="text-sm font-bold">Cartão da renovação</h2>
+          <p className="text-xs opacity-70 mt-1">As cobranças automáticas da assinatura são feitas neste cartão.</p>
         </div>
 
-        {carregandoCartoes && cartoesSalvos.length === 0 ? (
-          <div className="flex items-center gap-2 py-3 text-sm opacity-70">
-            <LoadingSpinner tamanho="sm" /> Carregando cartões salvos...
+        <Card camada="primaria" className="p-3 flex items-center gap-3 shadow-none bg-white dark:bg-[#141416]">
+          <div className="h-9 w-9 shrink-0 rounded-xl bg-[#EEEEF0] dark:bg-[#1C1C1F] text-[#B45A2B] flex items-center justify-center">
+            <CreditCard className="h-4 w-4" aria-hidden="true" />
           </div>
-        ) : cartoesSalvos.length ? (
-          <div className="flex flex-col gap-2">
-            {cartoesSalvos.map((cartao) => (
-              <Card key={cartao.id} camada="primaria" className="p-3 flex items-center gap-3 shadow-none bg-white dark:bg-[#141416]">
-                <div className="h-9 w-9 shrink-0 rounded-xl bg-[#EEEEF0] dark:bg-[#1C1C1F] text-[#B45A2B] flex items-center justify-center">
-                  <CreditCard className="h-4 w-4" aria-hidden="true" />
-                </div>
-                <div className="min-w-0 flex-1">
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    <strong className="text-sm font-bold capitalize">{cartao.bandeira} Final {cartao.ultimos_digitos}</strong>
-                    {cartao.principal && (
-                      <span className="rounded-full bg-[#16A34A]/10 px-2 py-0.5 text-[9px] font-bold uppercase text-[#16A34A]">
-                        {barbearia.recorrencia_ativa ? "Principal · Renovação ativa" : "Principal"}
-                      </span>
-                    )}
-                  </div>
-                  <p className="mt-0.5 text-xs opacity-70">
-                    {cartao.validade_mes && cartao.validade_ano
-                      ? `Validade ${String(cartao.validade_mes).padStart(2, "0")}/${String(cartao.validade_ano).slice(-2)}`
-                      : cartao.principal && barbearia.recorrencia_ativa
-                        ? "Cobrança automática ao final do ciclo."
-                        : "Cartão salvo para a assinatura."}
-                  </p>
-                </div>
-                <Button
-                  variante="fantasma"
-                  tamanho="icone"
-                  onClick={() => {
-                    setCartaoNoMenu(cartao);
-                    setConfirmandoExclusao(false);
-                  }}
-                  aria-label={`Opções do cartão ${cartao.bandeira} final ${cartao.ultimos_digitos}`}
-                  title="Opções do cartão"
-                  className="shrink-0"
-                >
-                  <MoreHorizontal className="h-5 w-5" aria-hidden="true" />
-                </Button>
-              </Card>
-            ))}
+          <div className="min-w-0 flex-1">
+            <strong className="text-sm font-bold capitalize">
+              {cartaoRenovacao ?? "Nenhum cartão cadastrado"}
+            </strong>
+            <p className="mt-0.5 text-xs opacity-70">
+              {cartaoRenovacao
+                ? barbearia.recorrencia_ativa ? "Renovação automática ativa" : "Renovação automática desativada"
+                : "Cadastre um cartão ao assinar um plano."}
+            </p>
           </div>
-        ) : (
-          <Card camada="primaria" className="p-4 shadow-none">
-            <strong className="text-sm font-bold">Nenhum cartão salvo</strong>
-            <p className="text-xs opacity-70 mt-1">O cartão será informado no formulário ao assinar ou trocar de plano.</p>
-          </Card>
-        )}
-
-        {erroCartoes && (
-          <Alert variante="erro" className="p-3">
-            <AlertDescription>{erroCartoes}</AlertDescription>
-          </Alert>
-        )}
-
+          {ativa && barbearia.recorrencia_ativa && (
+            <Button
+              variante="fantasma"
+              tamanho="sm"
+              leftIcon={<RefreshCw className="h-4 w-4" aria-hidden="true" />}
+              onClick={() => {
+                setErroTroca(null);
+                setModalTrocarCartaoAberto(true);
+              }}
+              className="shrink-0 text-xs text-[#B45A2B] font-bold"
+            >
+              Trocar cartão
+            </Button>
+          )}
+        </Card>
       </section>
 
-      {/* Alternador de Ciclo: Mensal vs Semestral */}
+      {/* Alternador de Ciclo: Mensal, Semestral ou Anual */}
       <div className="flex flex-col items-center justify-center gap-3 py-2">
         <div className="p-1 rounded-xl bg-neutral-200 dark:bg-neutral-800 flex items-center gap-1">
           <button
@@ -564,7 +419,7 @@ export default function PaginaAssinaturaParceiro() {
                 : "opacity-60 hover:opacity-100"
             }`}
           >
-            Plano Mensal
+            Mensal
           </button>
           <button
             type="button"
@@ -575,7 +430,7 @@ export default function PaginaAssinaturaParceiro() {
                 : "opacity-60 hover:opacity-100"
             }`}
           >
-            Plano Semestral
+            Semestral
             <span className="text-[10px] px-1.5 py-0.5 rounded bg-white/20 uppercase font-black">
               Economize
             </span>
@@ -583,7 +438,7 @@ export default function PaginaAssinaturaParceiro() {
         </div>
         <span className="text-xs opacity-60">
           {ciclo === "semestral"
-            ? "Pagamento único a cada 6 meses com até 17% de economia"
+            ? "Pagamento a cada 6 meses com até 17% de economia"
             : "Cobrança mensal sem fidelidade"}
         </span>
       </div>
@@ -631,9 +486,9 @@ export default function PaginaAssinaturaParceiro() {
                     <span className="text-xs opacity-60">/mês</span>
                   </div>
 
-                  {ciclo === "semestral" && (
+                  {ciclo !== "mensal" && (
                     <span className="text-[11px] opacity-60">
-                      Total: {formatarMoeda(preco)} por 6 meses
+                      Total: {formatarMoeda(preco)} por {ciclo === "semestral" ? "6 meses" : "12 meses"}
                     </span>
                   )}
                 </div>
@@ -681,7 +536,7 @@ export default function PaginaAssinaturaParceiro() {
                       variante="principal"
                       onClick={() => {
                         setPlanoAlvo(plano);
-                        limparFormularioCartao();
+                        setErroPagamento(null);
                         setModalUpgradeAberto(true);
                       }}
                       className="w-full font-bold text-xs min-h-[44px]"
@@ -708,7 +563,7 @@ export default function PaginaAssinaturaParceiro() {
                       variante="secundario"
                       onClick={() => {
                         setPlanoAlvo(plano);
-                        limparFormularioCartao();
+                        setErroPagamento(null);
                         setModalUpgradeAberto(true);
                       }}
                       className="w-full font-bold text-xs min-h-[44px]"
@@ -740,17 +595,11 @@ export default function PaginaAssinaturaParceiro() {
           setErroPagamento(null);
         }}
         titulo={`Assinar ${planoAlvo?.nome || "Plano"}`}
-        descricao={`Ciclo ${ciclo === "semestral" ? "Semestral" : "Mensal"} com renovação automática`}
+        descricao={`Ciclo ${ciclo === "semestral" ? "Semestral" : ciclo === "anual" ? "Anual" : "Mensal"} com renovação automática`}
         tamanho="md"
       >
         {planoAlvo && (
           <div className="flex flex-col gap-5">
-            {erroPagamento && (
-              <Alert variante="erro" className="p-3">
-                <AlertDescription>{erroPagamento}</AlertDescription>
-              </Alert>
-            )}
-
             {/* Demonstrativo da cobrança inicial e das próximas renovações */}
             <div className="p-4 rounded-xl bg-neutral-100 dark:bg-neutral-800/80 border border-neutral-200 dark:border-neutral-700 flex flex-col gap-2.5 text-xs">
               <div className="flex items-center justify-between">
@@ -773,241 +622,56 @@ export default function PaginaAssinaturaParceiro() {
               </div>
 
               <span className="text-[11px] opacity-60 text-right block">
-                Depois, o Mercado Pago renova pelo valor integral a cada {ciclo === "semestral" ? "6 meses" : "mês"}.
+                Depois, o Mercado Pago renova pelo valor integral a cada {ciclo === "semestral" ? "6 meses" : ciclo === "anual" ? "12 meses" : "mês"}.
               </span>
             </div>
 
-            {/* Seleção de outro cartão salvo */}
-            {selecionandoCartaoParaUpgrade ? (
-              <div className="flex flex-col gap-3" aria-label="Selecionar cartão para assinatura">
-                <p className="text-sm font-semibold">Escolha outro cartão salvo</p>
-                {outrosCartoesSalvos.map((cartao) => (
-                  <Button
-                    key={cartao.id}
-                    type="button"
-                    variante="fantasma"
-                    leftIcon={<CreditCard className="h-5 w-5 text-[#B45A2B]" aria-hidden="true" />}
-                    disabled={processando}
-                    onClick={() => void selecionarCartaoParaUpgrade(cartao)}
-                    className="w-full min-h-[56px] justify-start rounded-xl border border-[#B45A2B]/30 px-4 text-left"
-                  >
-                    {cartao.bandeira} final {cartao.ultimos_digitos}
-                  </Button>
-                ))}
-                <Button
-                  type="button"
-                  variante="principal"
-                  leftIcon={<Plus className="h-4 w-4" aria-hidden="true" />}
-                  onClick={() => {
-                    limparFormularioCartao();
-                    setUsandoNovoCartaoNoUpgrade(true);
-                  }}
-                  className="w-full"
-                >
-                  Cadastrar novo cartão
-                </Button>
-                <Button
-                  type="button"
-                  variante="fantasma"
-                  leftIcon={<ArrowLeft className="h-4 w-4" aria-hidden="true" />}
-                  onClick={() => setSelecionandoCartaoParaUpgrade(false)}
-                  className="w-full"
-                >
-                  Voltar ao cartão atual
-                </Button>
-              </div>
-            ) : cartaoParaAssinatura && !usandoNovoCartaoNoUpgrade ? (
-              <div className="flex flex-col gap-4">
-                <div className="flex items-center justify-between rounded-xl border border-[#B45A2B]/30 p-3">
-                  <div className="flex items-center gap-2.5">
-                    <CreditCard className="h-5 w-5 text-[#B45A2B]" aria-hidden="true" />
-                    <strong className="text-sm capitalize">{cartaoParaAssinatura.bandeira} final {cartaoParaAssinatura.ultimos_digitos}</strong>
-                  </div>
-                  <Button
-                    type="button"
-                    variante="fantasma"
-                    tamanho="sm"
-                    leftIcon={<ArrowLeft className="h-4 w-4" aria-hidden="true" />}
-                    disabled={processando}
-                    onClick={() => {
-                      setCartaoParaAssinatura(null);
-                      setErroPagamento(null);
-                    }}
-                  >
-                    Trocar cartão
-                  </Button>
-                </div>
-                <MercadoPagoCartaoSalvoForm
-                  idPrefix="assinatura-cartao-salvo"
-                  cardId={cartaoParaAssinatura.id}
-                  loading={processando}
-                  submitLabel={`Confirmar e pagar ${formatarMoeda(valorFinalACobrar)}`}
-                  onToken={(token) => lidarComConfirmarAssinaturaOuUpgrade(token, cartaoParaAssinatura.id)}
-                  onCancel={() => setModalUpgradeAberto(false)}
-                />
-              </div>
-            ) : cartaoPrincipal && !usandoNovoCartaoNoUpgrade ? (
-              /* Cartão principal escolhido */
-              <div className="flex flex-col gap-3">
-                <div className="p-3.5 rounded-xl border border-[#B45A2B]/40 bg-[#B45A2B]/5 flex items-center justify-between">
-                  <div className="flex items-center gap-2.5">
-                    <CreditCard className="h-5 w-5 text-[#B45A2B]" />
-                    <div className="text-xs">
-                      <strong className="block font-bold capitalize">
-                        {barbearia.mercado_pago_card_brand || "Cartão"} final {barbearia.mercado_pago_card_last_four}
-                      </strong>
-                      <span className="opacity-70">Cartão seguro cadastrado</span>
-                    </div>
-                  </div>
-                  <Button
-                    type="button"
-                    variante="fantasma"
-                    tamanho="sm"
-                    leftIcon={<CreditCard className="h-4 w-4" aria-hidden="true" />}
-                    onClick={() => {
-                      setErroPagamento(null);
-                      if (outrosCartoesSalvos.length) {
-                        setSelecionandoCartaoParaUpgrade(true);
-                      } else {
-                        setUsandoNovoCartaoNoUpgrade(true);
-                      }
-                    }}
-                    className="text-xs text-[#B45A2B] font-bold"
-                  >
-                    Usar outro cartão
-                  </Button>
-                </div>
-
-                <div className="flex items-center justify-end gap-2 pt-2 border-t border-neutral-200 dark:border-neutral-800">
-                  <Button
-                    type="button"
-                    variante="fantasma"
-                    leftIcon={<Ban className="h-4 w-4" aria-hidden="true" />}
-                    onClick={() => setModalUpgradeAberto(false)}
-                    disabled={processando}
-                  >
-                    Cancelar
-                  </Button>
-                  <Button
-                    type="button"
-                    variante="principal"
-                    leftIcon={<Lock className="h-4 w-4" aria-hidden="true" />}
-                    carregando={processando}
-                    disabled={processando}
-                    onClick={() => {
-                      setErroPagamento(null);
-                      setCartaoParaAssinatura(cartaoPrincipal);
-                    }}
-                  >
-                    Confirmar e Pagar {formatarMoeda(valorFinalACobrar)}
-                  </Button>
-                </div>
-              </div>
-            ) : (
-              /* Formulário de Novo Cartão */
-              <div className="flex flex-col gap-4">
-                {cartaoPrincipal && (
-                  <Button
-                    type="button"
-                    variante="fantasma"
-                    tamanho="sm"
-                    leftIcon={<ArrowLeft className="h-4 w-4" aria-hidden="true" />}
-                    onClick={() => {
-                      setUsandoNovoCartaoNoUpgrade(false);
-                      setSelecionandoCartaoParaUpgrade(outrosCartoesSalvos.length > 0);
-                      setErroPagamento(null);
-                    }}
-                    className="w-full justify-start text-xs text-[#B45A2B] font-bold"
-                  >
-                    Voltar para os cartões
-                  </Button>
-                )}
-                {erroPagamento && <Alert variante="erro" className="p-3"><AlertDescription>{erroPagamento}</AlertDescription></Alert>}
-                <MercadoPagoCardForm
-                  idPrefix="assinatura-card"
-                  amount={valorFinalACobrar}
-                  cardholderEmail={emailPagadorMercadoPago || barbearia.email || ""}
-                  loading={processando}
-                  submitLabel={`Assinar e ativar ${formatarMoeda(valorFinalACobrar)}`}
-                  onToken={(token, paymentMethodId) => lidarComNovoCartaoParaAssinatura(token, paymentMethodId)}
-                  onCancel={() => setModalUpgradeAberto(false)}
-                />
-              </div>
+            {erroPagamento && (
+              <Alert variante="erro" className="p-3">
+                <AlertDescription>{erroPagamento}</AlertDescription>
+              </Alert>
             )}
+
+            <MercadoPagoCardForm
+              idPrefix="assinatura-card"
+              amount={valorFinalACobrar}
+              cardholderEmail={emailPagador || barbearia.email || ""}
+              loading={processando}
+              submitLabel={`Assinar e ativar ${formatarMoeda(valorFinalACobrar)}`}
+              onToken={(token, paymentMethodId) => lidarComNovoCartaoParaAssinatura(token, paymentMethodId)}
+              onCancel={() => setModalUpgradeAberto(false)}
+            />
           </div>
         )}
       </Modal>
 
-      {/* Bottom sheet de ações do cartão */}
+      {/* MODAL 2: Trocar o cartão da renovação (sem cobrança) */}
       <Modal
-        aberto={Boolean(cartaoNoMenu)}
+        aberto={modalTrocarCartaoAberto}
         aoFechar={() => {
-          setCartaoNoMenu(null);
-          setConfirmandoExclusao(false);
+          setModalTrocarCartaoAberto(false);
+          setErroTroca(null);
         }}
-        titulo={confirmandoExclusao ? "Excluir cartão?" : "Opções do cartão"}
-        descricao={cartaoNoMenu ? `${cartaoNoMenu.bandeira} final ${cartaoNoMenu.ultimos_digitos}` : undefined}
-        tamanho="sm"
-        posicao="responsivo"
+        titulo="Trocar cartão da renovação"
+        descricao="A próxima renovação será cobrada no novo cartão. Nada é cobrado agora."
+        tamanho="md"
       >
-        {cartaoNoMenu && (confirmandoExclusao ? (
-          <div className="flex flex-col gap-3">
-            {erroCartoes && <Alert variante="erro" role="alert"><AlertDescription>{erroCartoes}</AlertDescription></Alert>}
-            <p className="text-sm opacity-80">
-              {cartaoNoMenu.principal && barbearia?.recorrencia_ativa
-                ? "Excluir o cartão principal cancela a renovação automática. Seu acesso segue ativo até o fim do ciclo, e os cartões restantes continuam salvos."
-                : "Este cartão será removido dos cartões salvos da assinatura."}
-            </p>
-            <Button
-              type="button"
-              variante="cancelar-destrutivo"
-              leftIcon={<Trash2 className="h-4 w-4" aria-hidden="true" />}
-              carregando={acaoCartaoEmAndamento}
-              onClick={() => void lidarComExcluirCartao(cartaoNoMenu)}
-              className="w-full"
-            >
-              Excluir cartão
-            </Button>
-            <Button
-              type="button"
-              variante="fantasma"
-              leftIcon={<ArrowRight className="h-4 w-4 rotate-180" aria-hidden="true" />}
-              disabled={acaoCartaoEmAndamento}
-              onClick={() => setConfirmandoExclusao(false)}
-              className="w-full"
-            >
-              Voltar
-            </Button>
-          </div>
-        ) : (
-          <div className="flex flex-col gap-2">
-            {!cartaoNoMenu.principal && (
-              <Button
-                type="button"
-                variante="fantasma"
-                leftIcon={<Check className="h-4 w-4" aria-hidden="true" />}
-                carregando={acaoCartaoEmAndamento}
-                onClick={() => void lidarComDefinirCartaoPrincipal(cartaoNoMenu)}
-                className="w-full justify-start"
-              >
-                Tornar principal
-              </Button>
-            )}
-            <Button
-              type="button"
-              variante="fantasma"
-              leftIcon={<Trash2 className="h-4 w-4" aria-hidden="true" />}
-              disabled={acaoCartaoEmAndamento}
-              onClick={() => {
-                setErroCartoes(null);
-                setConfirmandoExclusao(true);
-              }}
-              className="w-full justify-start text-[#DC2626] hover:bg-red-50 dark:hover:bg-red-950/20"
-            >
-              Excluir
-            </Button>
-          </div>
-        ))}
+        <div className="flex flex-col gap-4">
+          {erroTroca && (
+            <Alert variante="erro" className="p-3">
+              <AlertDescription>{erroTroca}</AlertDescription>
+            </Alert>
+          )}
+          <MercadoPagoCardForm
+            idPrefix="trocar-cartao-renovacao"
+            amount={Number(assinaturaAtual?.valor) || 1}
+            cardholderEmail={emailPagador || barbearia.email || ""}
+            loading={processando}
+            submitLabel="Trocar cartão"
+            onToken={(token, paymentMethodId) => lidarComTrocarCartaoRenovacao(token, paymentMethodId)}
+            onCancel={() => setModalTrocarCartaoAberto(false)}
+          />
+        </div>
       </Modal>
 
       {/* MODAL 3: Confirmação de Cancelamento */}
