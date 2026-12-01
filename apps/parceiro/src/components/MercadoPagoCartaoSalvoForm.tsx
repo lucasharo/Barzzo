@@ -1,22 +1,20 @@
 import * as React from "react";
-import { Button, Input } from "@barzzo/ui";
+import { Button } from "@barzzo/ui";
 import { ArrowLeft, Lock } from "lucide-react";
 import { carregarMercadoPagoSdk, type CampoSeguroMercadoPago } from "../lib/mercado-pago-sdk";
 
 type Props = {
   idPrefix: string;
   cardId: string;
-  initialEmail?: string;
   loading: boolean;
   submitLabel: string;
-  onToken: (token: string, payerEmail: string) => Promise<void>;
+  onToken: (token: string) => Promise<void>;
   onCancel: () => void;
 };
 
 export function MercadoPagoCartaoSalvoForm({
   idPrefix,
   cardId,
-  initialEmail = "",
   loading,
   submitLabel,
   onToken,
@@ -24,16 +22,12 @@ export function MercadoPagoCartaoSalvoForm({
 }: Props) {
   const [erro, setErro] = React.useState<string | null>(null);
   const [campoPronto, setCampoPronto] = React.useState(false);
-  const [email, setEmail] = React.useState(initialEmail);
-  const emailRef = React.useRef(email);
   const onTokenRef = React.useRef(onToken);
   React.useEffect(() => { onTokenRef.current = onToken; }, [onToken]);
-  React.useEffect(() => { emailRef.current = email; }, [email]);
 
   const formId = `${idPrefix}-form`;
   const securityCodeId = `${idPrefix}-security-code`;
   const securityCodeLabelId = `${idPrefix}-security-code-label`;
-  const emailId = `${idPrefix}-email`;
 
   React.useEffect(() => {
     let cancelado = false;
@@ -61,15 +55,10 @@ export function MercadoPagoCartaoSalvoForm({
       const enviar = async (event: Event) => {
         event.preventDefault();
         setErro(null);
-        const emailNormalizado = emailRef.current.trim();
-        if (!emailNormalizado) {
-          setErro("Informe o e-mail do titular.");
-          return;
-        }
         try {
           const token = await mp.fields.createCardToken({ cardId });
           if (!token?.id) throw new Error("O Mercado Pago não gerou o token do cartão.");
-          await onTokenRef.current(token.id, emailNormalizado);
+          await onTokenRef.current(token.id);
         } catch {
           setErro("Não foi possível validar o código de segurança. Confira o CVV e tente novamente.");
         }
@@ -93,18 +82,6 @@ export function MercadoPagoCartaoSalvoForm({
     <form id={formId} className="flex flex-col gap-4" onSubmit={(event) => event.preventDefault()}>
       {erro && <p role="alert" className="rounded-lg border border-red-500/40 bg-red-500/10 p-3 text-sm text-red-700">{erro}</p>}
       {!erro && !campoPronto && <p role="status" aria-live="polite" className="text-xs opacity-75">Preparando os campos seguros do Mercado Pago…</p>}
-      <div>
-        <label htmlFor={emailId} className="mb-1 block text-sm font-bold">E-mail do titular</label>
-        <Input
-          id={emailId}
-          type="email"
-          autoComplete="email"
-          required
-          value={email}
-          onChange={(event) => setEmail(event.target.value)}
-        />
-        <p className="mt-1 text-xs opacity-75">Em DEV, use o e-mail do comprador de teste do Mercado Pago.</p>
-      </div>
       <div role="group" aria-labelledby={securityCodeLabelId}>
         <span id={securityCodeLabelId} className="mb-1 block text-sm font-bold">Código de segurança</span>
         <div

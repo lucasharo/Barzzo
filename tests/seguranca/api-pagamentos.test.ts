@@ -10,7 +10,7 @@ import {
   validarAssinaturaWebhookMercadoPago,
 } from "../../apps/parceiro/api/_seguranca.js";
 // @ts-expect-error utilitário JS das rotas de /api
-import { ehEmailTesteLegado, extrairReferenciasDaRede, obterEmailPagadorMercadoPago, sanitizarRespostaMercadoPago } from "../../apps/parceiro/api/_mercado-pago.js";
+import { ehEmailTesteLegado, EMAIL_COMPRADOR_TESTE_BARBEARIA_02, extrairReferenciasDaRede, obterEmailPagadorMercadoPago, sanitizarRespostaMercadoPago } from "../../apps/parceiro/api/_mercado-pago.js";
 
 const rota = (arquivo: string) =>
   readFileSync(new URL(`../../apps/parceiro/api/${arquivo}`, import.meta.url), "utf8");
@@ -223,6 +223,7 @@ describe("API de pagamentos do Parceiro", () => {
     expect(codigo).toContain('mp.fields.create("securityCode"');
     expect(codigo).toContain("mp.fields.createCardToken({ cardId })");
     expect(codigo).not.toContain("securityCode: string");
+    expect(codigo).not.toContain("initialEmail");
   });
 
   it("monta os campos seguros do cartão no formato CardForm do Mercado Pago", () => {
@@ -233,6 +234,8 @@ describe("API de pagamentos do Parceiro", () => {
     expect(codigo).toContain("iframe: true");
     expect(codigo).toContain('className="h-12 w-full overflow-hidden');
     expect(codigo).toContain("disabled={loading || !camposProntos}");
+    expect(codigo).toContain('type="hidden" value={cardholderEmail}');
+    expect(codigo).not.toContain('placeholder: "E-mail"');
   });
 
   it("deixa o erro ao excluir cartão visível no próprio bottom sheet", () => {
@@ -241,6 +244,10 @@ describe("API de pagamentos do Parceiro", () => {
     const api = rota("remover-cartao.js");
     expect(api).toContain("'Content-Type': 'application/json'");
     expect(api).toContain("erroMercadoPago('excluir o cartão'");
+    expect(api).toContain("status: 'canceled'");
+    expect(api).not.toContain("criarTokenDeCartaoSalvo");
+    expect(api).toContain("recorrencia_ativa: false");
+    expect(codigo).toContain("Excluir o cartão principal cancela a renovação automática.");
   });
 
   it("não agenda cobrança recorrente local", () => {
@@ -277,10 +284,19 @@ describe("API de pagamentos do Parceiro", () => {
     });
   });
 
-  it("usa o e-mail informado ou o e-mail real da barbearia sem fabricar usuário de teste", () => {
-    expect(obterEmailPagadorMercadoPago("comprador@teste.com", "barbearia-123")).toBe("comprador@teste.com");
-    expect(obterEmailPagadorMercadoPago("dono@barbearia.com", "barbearia-123")).toBe("dono@barbearia.com");
-    expect(obterEmailPagadorMercadoPago("", "barbearia-123")).toBeNull();
+  it("usa o comprador de teste fixo fora de produção e o e-mail real em produção", () => {
+    const ambienteAnterior = process.env.VERCEL_ENV;
+    try {
+      process.env.VERCEL_ENV = "preview";
+      expect(obterEmailPagadorMercadoPago("dono@barbearia.com", "barbearia-123")).toBe(EMAIL_COMPRADOR_TESTE_BARBEARIA_02);
+      expect(EMAIL_COMPRADOR_TESTE_BARBEARIA_02).toMatch(/^test_user_\d+@testuser\.com$/);
+      process.env.VERCEL_ENV = "production";
+      expect(obterEmailPagadorMercadoPago(" dono@barbearia.com ", "barbearia-123")).toBe("dono@barbearia.com");
+      expect(obterEmailPagadorMercadoPago("", "barbearia-123")).toBeNull();
+    } finally {
+      if (ambienteAnterior === undefined) delete process.env.VERCEL_ENV;
+      else process.env.VERCEL_ENV = ambienteAnterior;
+    }
     expect(ehEmailTesteLegado("test_payer_123@testuser.com")).toBe(true);
     expect(ehEmailTesteLegado("comprador@teste.com")).toBe(false);
   });

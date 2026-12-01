@@ -1,7 +1,7 @@
 import { createClient } from '@supabase/supabase-js';
 import { aplicarCors, exigirGestorDaBarbearia } from './_seguranca.js';
 import { listarCartoesMercadoPago } from './_mercado-pago-cartoes.js';
-import { criarTokenDeCartaoSalvo, requisitarMercadoPago } from './_mercado-pago.js';
+import { requisitarMercadoPago } from './_mercado-pago.js';
 
 function erroMercadoPago(acao, status, dados, requestId) {
   const causas = Array.isArray(dados?.cause)
@@ -42,27 +42,15 @@ export default async function handler(req, res) {
     }
 
     const eraPrincipal = String(barbearia.mercado_pago_card_id) === String(cardId);
-    const proximo = eraPrincipal ? cards.find((item) => String(item.id) !== String(cardId)) : null;
     const { data: assinatura } = eraPrincipal ? await supabase.from('assinaturas')
       .select('id, mercado_pago_subscription_id').eq('barbearia_id', barbeariaId).eq('status', 'ativa')
       .order('criado_em', { ascending: false }).limit(1).maybeSingle() : { data: null };
 
     if (eraPrincipal && assinatura?.mercado_pago_subscription_id) {
-      if (proximo) {
-        const token = await criarTokenDeCartaoSalvo(mpAccessToken, String(proximo.id));
-        if (!token.ok || !token.dados?.id) {
-          return res.status(502).json({ error: erroMercadoPago('preparar o cartão substituto para a renovação', token.status, token.dados) });
-        }
-        const atualizacao = await requisitarMercadoPago(`/preapproval/${encodeURIComponent(assinatura.mercado_pago_subscription_id)}`, mpAccessToken, {
-          method: 'PUT', body: JSON.stringify({ card_token_id: token.dados.id }),
-        });
-        if (!atualizacao.ok) return res.status(502).json({ error: erroMercadoPago('trocar o cartão da renovação', atualizacao.status, atualizacao.dados) });
-      } else {
-        const cancelamento = await requisitarMercadoPago(`/preapproval/${encodeURIComponent(assinatura.mercado_pago_subscription_id)}`, mpAccessToken, {
-          method: 'PUT', body: JSON.stringify({ status: 'canceled' }),
-        });
-        if (!cancelamento.ok) return res.status(502).json({ error: erroMercadoPago('cancelar a renovação antes de excluir o cartão', cancelamento.status, cancelamento.dados) });
-      }
+      const cancelamento = await requisitarMercadoPago(`/preapproval/${encodeURIComponent(assinatura.mercado_pago_subscription_id)}`, mpAccessToken, {
+        method: 'PUT', body: JSON.stringify({ status: 'canceled' }),
+      });
+      if (!cancelamento.ok) return res.status(502).json({ error: erroMercadoPago('cancelar a renovação antes de excluir o cartão', cancelamento.status, cancelamento.dados) });
     }
 
     const response = await fetch(`${cardsUrl}/${encodeURIComponent(cardId)}`, {
@@ -100,13 +88,19 @@ export default async function handler(req, res) {
         mercado_pago_card_id: proximoRestante ? String(proximoRestante.id) : null,
         mercado_pago_card_last_four: proximoRestante?.last_four_digits || null,
         mercado_pago_card_brand: proximoRestante?.payment_method?.id || proximoRestante?.payment_method?.name || null,
-        recorrencia_ativa: Boolean(proximoRestante && assinatura?.mercado_pago_subscription_id),
+        recorrencia_ativa: false,
         atualizado_em: new Date().toISOString(),
       }).eq('id', barbeariaId);
       if (error) return res.status(500).json({ error: 'Cartão excluído, mas não foi possível atualizar o cartão principal.' });
     }
 
-    return res.status(200).json({ sucesso: true });
+    return res.status(200).json({
+      sucesso: true,
+      recorrencia_ativa: eraPrincipal ? false : undefined,
+      aviso: eraPrincipal && assinatura?.mercado_pago_subscription_id
+        ? 'Cartão excluído e renovação automática cancelada. Seu acesso segue ativo até o fim do ciclo.'
+        : undefined,
+    });
   } catch (error) {
     return res.status(502).json({ error: error.message || 'Erro ao remover cartão salvo.' });
   }

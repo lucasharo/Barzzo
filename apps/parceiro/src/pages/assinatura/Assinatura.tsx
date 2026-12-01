@@ -56,7 +56,7 @@ type CartaoSalvo = {
 export default function PaginaAssinaturaParceiro() {
   const [carregando, setCarregando] = React.useState(true);
   const [barbearia, setBarbearia] = React.useState<Barbearia | null>(null);
-  const [emailUsuarioAtual, setEmailUsuarioAtual] = React.useState("");
+  const [emailPagadorMercadoPago, setEmailPagadorMercadoPago] = React.useState("");
   const [planos, setPlanos] = React.useState<Plano[]>([]);
   const [assinaturaAtual, setAssinaturaAtual] = React.useState<Assinatura | null>(null);
   const [ciclo, setCiclo] = React.useState<CicloAssinatura>("semestral");
@@ -78,7 +78,6 @@ export default function PaginaAssinaturaParceiro() {
   const [usandoNovoCartaoNoUpgrade, setUsandoNovoCartaoNoUpgrade] = React.useState(false);
   const [selecionandoCartaoParaUpgrade, setSelecionandoCartaoParaUpgrade] = React.useState(false);
   const [cartaoParaAssinatura, setCartaoParaAssinatura] = React.useState<CartaoSalvo | null>(null);
-  const [emailParaAssinatura, setEmailParaAssinatura] = React.useState("");
 
   // Campos de Cartão
   const cartaoPrincipal = cartoesSalvos.find((cartao) => cartao.principal) || null;
@@ -103,7 +102,6 @@ export default function PaginaAssinaturaParceiro() {
       } = await supabase.auth.getSession();
 
       if (!session) return;
-      setEmailUsuarioAtual(session.user.email || "");
 
       // 1. Obter barbearia
       const { data: membro } = await obterMembroAtual(supabase, session.user.id, "barbearia_id, papel");
@@ -165,6 +163,7 @@ export default function PaginaAssinaturaParceiro() {
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || "Não foi possível carregar os cartões.");
       setCartoesSalvos(Array.isArray(data.cartoes) ? data.cartoes : []);
+      setEmailPagadorMercadoPago(String(data.email_pagador || ""));
       if (data.cartao_legado_invalido) {
         setErroCartoes("O cartão cadastrado anteriormente não está salvo no Mercado Pago. Cadastre um cartão válido para ativar as renovações.");
       }
@@ -183,11 +182,10 @@ export default function PaginaAssinaturaParceiro() {
     setUsandoNovoCartaoNoUpgrade(false);
     setSelecionandoCartaoParaUpgrade(false);
     setCartaoParaAssinatura(null);
-    setEmailParaAssinatura("");
   };
 
   // 1. Ação para Assinar ou Fazer Upgrade com Cartão
-  async function lidarComConfirmarAssinaturaOuUpgrade(cardToken: string, payerEmail: string, cardId: string) {
+  async function lidarComConfirmarAssinaturaOuUpgrade(cardToken: string, cardId: string) {
     if (!barbearia || !planoAlvo) return;
 
     try {
@@ -205,7 +203,6 @@ export default function PaginaAssinaturaParceiro() {
           ciclo,
           card_token: cardToken,
           card_id: cardId,
-          payer_email: payerEmail,
         }),
       });
 
@@ -226,7 +223,7 @@ export default function PaginaAssinaturaParceiro() {
     }
   }
 
-  async function lidarComNovoCartaoParaAssinatura(cardToken: string, paymentMethodId: string, payerEmail: string) {
+  async function lidarComNovoCartaoParaAssinatura(cardToken: string, paymentMethodId: string) {
     if (!barbearia || !planoAlvo) return;
     try {
       setProcessando(true);
@@ -240,7 +237,6 @@ export default function PaginaAssinaturaParceiro() {
           ciclo,
           card_token: cardToken,
           novo_cartao: true,
-          payer_email: payerEmail || emailUsuarioAtual || barbearia.email,
           payment_method_id: paymentMethodId,
         }),
       });
@@ -286,7 +282,6 @@ export default function PaginaAssinaturaParceiro() {
   async function selecionarCartaoParaUpgrade(cartao: CartaoSalvo) {
     setErroPagamento(null);
     setCartaoParaAssinatura(cartao);
-    setEmailParaAssinatura(emailUsuarioAtual);
     setSelecionandoCartaoParaUpgrade(false);
   }
 
@@ -302,7 +297,10 @@ export default function PaginaAssinaturaParceiro() {
       });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || "Não foi possível excluir o cartão.");
-      setSucesso(data.aviso || `Cartão final ${cartao.ultimos_digitos} excluído.`);
+      const cancelouRenovacao = cartao.principal && barbearia.recorrencia_ativa;
+      setSucesso(data.aviso || (cancelouRenovacao
+        ? `Cartão final ${cartao.ultimos_digitos} excluído. Renovação automática cancelada; seu acesso segue ativo até o fim do ciclo.`
+        : `Cartão final ${cartao.ultimos_digitos} excluído.`));
       setCartaoNoMenu(null);
       setConfirmandoExclusao(false);
       await carregarDados();
@@ -833,7 +831,6 @@ export default function PaginaAssinaturaParceiro() {
                     disabled={processando}
                     onClick={() => {
                       setCartaoParaAssinatura(null);
-                      setEmailParaAssinatura("");
                       setErroPagamento(null);
                     }}
                   >
@@ -843,10 +840,9 @@ export default function PaginaAssinaturaParceiro() {
                 <MercadoPagoCartaoSalvoForm
                   idPrefix="assinatura-cartao-salvo"
                   cardId={cartaoParaAssinatura.id}
-                  initialEmail={emailParaAssinatura || emailUsuarioAtual || barbearia.email || ""}
                   loading={processando}
                   submitLabel={`Confirmar e pagar ${formatarMoeda(valorFinalACobrar)}`}
-                  onToken={(token, payerEmail) => lidarComConfirmarAssinaturaOuUpgrade(token, payerEmail, cartaoParaAssinatura.id)}
+                  onToken={(token) => lidarComConfirmarAssinaturaOuUpgrade(token, cartaoParaAssinatura.id)}
                   onCancel={() => setModalUpgradeAberto(false)}
                 />
               </div>
@@ -901,7 +897,6 @@ export default function PaginaAssinaturaParceiro() {
                     onClick={() => {
                       setErroPagamento(null);
                       setCartaoParaAssinatura(cartaoPrincipal);
-                      setEmailParaAssinatura(emailUsuarioAtual);
                     }}
                   >
                     Confirmar e Pagar {formatarMoeda(valorFinalACobrar)}
@@ -931,9 +926,10 @@ export default function PaginaAssinaturaParceiro() {
                 <MercadoPagoCardForm
                   idPrefix="assinatura-card"
                   amount={valorFinalACobrar}
+                  cardholderEmail={emailPagadorMercadoPago || barbearia.email || ""}
                   loading={processando}
                   submitLabel={`Assinar e ativar ${formatarMoeda(valorFinalACobrar)}`}
-                  onToken={(token, paymentMethodId, payerEmail) => lidarComNovoCartaoParaAssinatura(token, paymentMethodId, payerEmail)}
+                  onToken={(token, paymentMethodId) => lidarComNovoCartaoParaAssinatura(token, paymentMethodId)}
                   onCancel={() => setModalUpgradeAberto(false)}
                 />
               </div>
@@ -957,7 +953,11 @@ export default function PaginaAssinaturaParceiro() {
         {cartaoNoMenu && (confirmandoExclusao ? (
           <div className="flex flex-col gap-3">
             {erroCartoes && <Alert variante="erro" role="alert"><AlertDescription>{erroCartoes}</AlertDescription></Alert>}
-            <p className="text-sm opacity-80">Este cartão será removido dos cartões salvos da assinatura.</p>
+            <p className="text-sm opacity-80">
+              {cartaoNoMenu.principal && barbearia?.recorrencia_ativa
+                ? "Excluir o cartão principal cancela a renovação automática. Seu acesso segue ativo até o fim do ciclo, e os cartões restantes continuam salvos."
+                : "Este cartão será removido dos cartões salvos da assinatura."}
+            </p>
             <Button
               type="button"
               variante="cancelar-destrutivo"

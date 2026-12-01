@@ -1,7 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { createClient } from '@supabase/supabase-js';
 import {
-  ehEmailTesteLegado,
   obterEmailClienteMercadoPago,
   obterEmailPagadorMercadoPago,
   obterOuCriarClienteMercadoPago,
@@ -31,7 +30,7 @@ export default async function handler(req, res) {
   if (req.method !== 'POST') return res.status(405).json({ error: 'Método não permitido' });
 
   try {
-    const { barbearia_id, plano_identificador, ciclo = 'mensal', card_id, card_token, novo_cartao, payer_email, payment_method_id } = req.body || {};
+    const { barbearia_id, plano_identificador, ciclo = 'mensal', card_id, card_token, novo_cartao, payment_method_id } = req.body || {};
     if (!barbearia_id || !plano_identificador) {
       return res.status(400).json({ error: 'Barbearia e plano são obrigatórios.' });
     }
@@ -91,27 +90,21 @@ export default async function handler(req, res) {
     let brand = barbearia.mercado_pago_card_brand;
     let lastFour = barbearia.mercado_pago_card_last_four;
     let emailClienteMP = customerId ? await obterEmailClienteMercadoPago(mpAccessToken, customerId) : null;
-    if (process.env.VERCEL_ENV !== 'production' && customerId && cartaoNovo && payer_email
-      && ehEmailTesteLegado(emailClienteMP)
-      && payer_email.trim().toLowerCase() !== emailClienteMP.trim().toLowerCase()) {
-      const novoCliente = await obterOuCriarClienteMercadoPago(mpAccessToken, payer_email.trim());
+    const emailPagador = obterEmailPagadorMercadoPago(barbearia.email, barbearia_id);
+    if (!emailPagador) {
+      return res.status(400).json({ error: 'Não foi possível definir o e-mail do titular para a assinatura.' });
+    }
+
+    if (process.env.VERCEL_ENV !== 'production' && customerId
+      && String(emailClienteMP || '').trim().toLowerCase() !== emailPagador.trim().toLowerCase()) {
+      if (!cartaoNovo) {
+        return res.status(409).json({ error: 'O cartão salvo pertence a outro usuário de teste. Escolha um cartão desse comprador ou informe um cartão novo.' });
+      }
+      const novoCliente = await obterOuCriarClienteMercadoPago(mpAccessToken, emailPagador);
       if (!novoCliente.ok || !novoCliente.id) {
         return res.status(502).json({ error: 'Não foi possível preparar o cofre do comprador de teste para o novo cartão.' });
       }
       customerId = novoCliente.id;
-      emailClienteMP = payer_email.trim();
-    } else if (process.env.VERCEL_ENV !== 'production' && customerId && ehEmailTesteLegado(emailClienteMP)) {
-      if (!payer_email) {
-        return res.status(409).json({ error: 'Informe o e-mail do comprador de teste do Mercado Pago junto com o código de segurança do cartão.' });
-      }
-      emailClienteMP = payer_email.trim();
-    }
-    const emailInformado = process.env.VERCEL_ENV === 'production'
-      ? barbearia.email || ''
-      : payer_email || emailClienteMP || barbearia.email || '';
-    const emailPagador = obterEmailPagadorMercadoPago(emailInformado, barbearia_id);
-    if (!emailPagador) {
-      return res.status(400).json({ error: 'Informe o e-mail do comprador de teste do Mercado Pago.' });
     }
 
     if (!customerId) {

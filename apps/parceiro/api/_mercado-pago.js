@@ -44,7 +44,10 @@ export async function criarTokenDeCartaoSalvo(accessToken, cardId) {
   });
 }
 
+export const EMAIL_COMPRADOR_TESTE_BARBEARIA_02 = 'test_user_2184637000548450977@testuser.com';
+
 export function obterEmailPagadorMercadoPago(emailReal, _barbeariaId) {
+  if (process.env.VERCEL_ENV !== 'production') return EMAIL_COMPRADOR_TESTE_BARBEARIA_02;
   const email = String(emailReal || '').trim();
   return email || null;
 }

@@ -6,13 +6,14 @@ import { carregarMercadoPagoSdk } from "../lib/mercado-pago-sdk";
 type Props = {
   idPrefix: string;
   amount: number;
+  cardholderEmail: string;
   loading: boolean;
   submitLabel: string;
-  onToken: (token: string, paymentMethodId: string, cardholderEmail: string) => Promise<void>;
+  onToken: (token: string, paymentMethodId: string) => Promise<void>;
   onCancel: () => void;
 };
 
-export function MercadoPagoCardForm({ idPrefix, amount, loading, submitLabel, onToken, onCancel }: Props) {
+export function MercadoPagoCardForm({ idPrefix, amount, cardholderEmail, loading, submitLabel, onToken, onCancel }: Props) {
   const [erro, setErro] = React.useState<string | null>(null);
   const [camposProntos, setCamposProntos] = React.useState(false);
   const onTokenRef = React.useRef(onToken);
@@ -39,7 +40,7 @@ export function MercadoPagoCardForm({ idPrefix, amount, loading, submitLabel, on
         form: {
           id: formId,
           cardholderName: { id: id("cardholder-name"), placeholder: "Nome como está no cartão" },
-          cardholderEmail: { id: id("cardholder-email"), placeholder: "E-mail" },
+          cardholderEmail: { id: id("cardholder-email") },
           cardNumber: { id: id("card-number"), placeholder: "Número do cartão" },
           expirationDate: { id: id("expiration-date"), placeholder: "MM/AA" },
           securityCode: { id: id("security-code"), placeholder: "CVV" },
@@ -69,7 +70,7 @@ export function MercadoPagoCardForm({ idPrefix, amount, loading, submitLabel, on
               return;
             }
             try {
-              await onTokenRef.current(data.token, data.paymentMethodId || "", data.cardholderEmail || "");
+              await onTokenRef.current(data.token, data.paymentMethodId || "");
             } catch (error) {
               setErro(error instanceof Error ? error.message : "Não foi possível processar o cartão.");
             }
@@ -88,7 +89,7 @@ export function MercadoPagoCardForm({ idPrefix, amount, loading, submitLabel, on
       cancelado = true;
       cardForm?.unmount?.();
     };
-  }, [amount, formId, idPrefix]);
+  }, [amount, cardholderEmail, formId, idPrefix]);
 
   return (
     <form id={formId} data-mp-subscriptions-page="without-plan-authorized" className="flex flex-col gap-4" onSubmit={(event) => event.preventDefault()}>
@@ -114,11 +115,7 @@ export function MercadoPagoCardForm({ idPrefix, amount, loading, submitLabel, on
           <div id={id("security-code")} className="h-12 w-full overflow-hidden rounded-md border border-input bg-background px-3 py-2 text-sm" data-mp-secure-field="securityCode" />
         </div>
       </div>
-      <div>
-        <label htmlFor={id("cardholder-email")} className="mb-1 block text-xs font-bold">E-mail do titular</label>
-        <Input id={id("cardholder-email")} type="email" autoComplete="email" required />
-        <p className="mt-1 text-xs text-muted-foreground">Em DEV, informe o e-mail do usuário comprador de teste do Mercado Pago.</p>
-      </div>
+      <input id={id("cardholder-email")} type="hidden" value={cardholderEmail} readOnly />
       <div>
         <label htmlFor={id("identification-number")} className="mb-1 block text-xs font-bold">CPF do titular</label>
         <Input id={id("identification-number")} inputMode="numeric" autoComplete="off" required />
