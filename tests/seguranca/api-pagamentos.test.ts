@@ -210,6 +210,14 @@ describe("API de pagamentos do Parceiro", () => {
     expect(fluxoNovoCartao).not.toContain("Informe o código de segurança");
   });
 
+  it("só permite cadastrar cartão novo dentro do fluxo de assinatura", () => {
+    const codigo = readFileSync(new URL("../../apps/parceiro/src/pages/assinatura/Assinatura.tsx", import.meta.url), "utf8");
+    expect(codigo).not.toContain("modalTrocarCartaoAberto");
+    expect(codigo).not.toContain("lidarComTrocarCartao");
+    expect(codigo.match(/Cadastrar novo cartão/g)).toHaveLength(1);
+    expect(codigo).toContain('aria-label="Selecionar cartão para assinatura"');
+  });
+
   it("gera token de cartão salvo com o CVV em campo seguro do Mercado Pago", () => {
     const codigo = readFileSync(new URL("../../apps/parceiro/src/components/MercadoPagoCartaoSalvoForm.tsx", import.meta.url), "utf8");
     expect(codigo).toContain('mp.fields.create("securityCode"');

@@ -75,7 +75,6 @@ export default function PaginaAssinaturaParceiro() {
   const [planoAlvo, setPlanoAlvo] = React.useState<Plano | null>(null);
   const [modalUpgradeAberto, setModalUpgradeAberto] = React.useState(false);
   const [modalCancelarAberto, setModalCancelarAberto] = React.useState(false);
-  const [modalTrocarCartaoAberto, setModalTrocarCartaoAberto] = React.useState(false);
   const [usandoNovoCartaoNoUpgrade, setUsandoNovoCartaoNoUpgrade] = React.useState(false);
   const [selecionandoCartaoParaUpgrade, setSelecionandoCartaoParaUpgrade] = React.useState(false);
   const [cartaoParaAssinatura, setCartaoParaAssinatura] = React.useState<CartaoSalvo | null>(null);
@@ -257,44 +256,6 @@ export default function PaginaAssinaturaParceiro() {
       await carregarCartoes();
     } catch (err: any) {
       setErroPagamento(traduzirErro(err, "Não foi possível concluir a assinatura. Confira os dados do cartão e tente novamente."));
-    } finally {
-      setProcessando(false);
-    }
-  }
-
-  // 2. Ação para Salvar/Trocar Cartão de Renovação
-  async function lidarComTrocarCartao(cardToken: string, paymentMethodId: string, payerEmail: string) {
-    if (!barbearia) return;
-
-    try {
-      setProcessando(true);
-      setErro(null);
-      setErroPagamento(null);
-      setSucesso(null);
-
-      const respSalvar = await chamarApi("/api/salvar-cartao", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          barbearia_id: barbearia.id,
-          card_token: cardToken,
-          email: payerEmail || barbearia.email,
-          brand: paymentMethodId,
-        }),
-      });
-
-      if (!respSalvar.ok) {
-        const errSalvar = await respSalvar.json();
-        throw new Error(errSalvar.error || "Erro ao salvar cartão.");
-      }
-
-      setSucesso("Cartão de renovação cadastrado com sucesso!");
-      setModalTrocarCartaoAberto(false);
-      limparFormularioCartao();
-      await carregarDados();
-      await carregarCartoes();
-    } catch (err: any) {
-      setErroPagamento(traduzirErro(err, "Não foi possível salvar o cartão. Confira os dados e tente novamente."));
     } finally {
       setProcessando(false);
     }
@@ -580,8 +541,8 @@ export default function PaginaAssinaturaParceiro() {
           </div>
         ) : (
           <Card camada="primaria" className="p-4 shadow-none">
-            <strong className="text-sm font-bold">Nenhum cartão cadastrado</strong>
-            <p className="text-xs opacity-70 mt-1">Cadastre um cartão para ativar as renovações automáticas.</p>
+            <strong className="text-sm font-bold">Nenhum cartão salvo</strong>
+            <p className="text-xs opacity-70 mt-1">O cartão será informado no formulário ao assinar ou trocar de plano.</p>
           </Card>
         )}
 
@@ -591,19 +552,6 @@ export default function PaginaAssinaturaParceiro() {
           </Alert>
         )}
 
-        <Button
-          type="button"
-          variante="fantasma"
-          leftIcon={<Plus className="h-4 w-4" aria-hidden="true" />}
-          onClick={() => {
-            limparFormularioCartao();
-            setErroPagamento(null);
-            setModalTrocarCartaoAberto(true);
-          }}
-          className="w-full min-h-[52px] justify-start rounded-xl border border-dashed border-neutral-300 bg-white text-sm font-semibold dark:border-neutral-700 dark:bg-[#141416]"
-        >
-          Cadastrar novo cartão
-        </Button>
       </section>
 
       {/* Alternador de Ciclo: Mensal vs Semestral */}
@@ -1060,29 +1008,6 @@ export default function PaginaAssinaturaParceiro() {
             </Button>
           </div>
         ))}
-      </Modal>
-
-      {/* MODAL 2: Cadastrar cartão de renovação */}
-      <Modal
-        aberto={modalTrocarCartaoAberto}
-        aoFechar={() => {
-          setModalTrocarCartaoAberto(false);
-          setErroPagamento(null);
-        }}
-        titulo="Cadastrar novo cartão"
-        descricao="O cartão cadastrado será utilizado para as futuras renovações automáticas"
-        tamanho="md"
-        posicao="responsivo"
-      >
-        {erroPagamento && <Alert variante="erro" className="mb-4 p-3"><AlertDescription>{erroPagamento}</AlertDescription></Alert>}
-        <MercadoPagoCardForm
-          idPrefix="salvar-card"
-          amount={0.01}
-          loading={processando}
-          submitLabel="Salvar cartão"
-          onToken={(token, paymentMethodId, payerEmail) => lidarComTrocarCartao(token, paymentMethodId, payerEmail)}
-          onCancel={() => setModalTrocarCartaoAberto(false)}
-        />
       </Modal>
 
       {/* MODAL 3: Confirmação de Cancelamento */}
