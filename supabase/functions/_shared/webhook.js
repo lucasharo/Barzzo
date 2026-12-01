@@ -1,4 +1,4 @@
-import { conciliarAssinatura, conciliarPendentes, consultar, encerrarAssinaturas } from './conciliacao.js';
+import { conciliarAssinatura, conciliarPendentes, consultar, desistirAssinatura, encerrarAssinaturas } from './conciliacao.js';
 
 const resposta = (status, corpo) => ({ status, corpo });
 
@@ -123,6 +123,9 @@ export async function tratarAcao({ supabase, accessToken, chaveServico, cabecalh
     if (body.acao === 'rotina') return resposta(200, await conciliarPendentes(supabase, accessToken));
     if (body.acao === 'conciliar' && body.preapproval_id) {
       return resposta(200, await conciliarAssinatura(supabase, accessToken, String(body.preapproval_id)));
+    }
+    if (body.acao === 'desistir' && body.barbearia_id) {
+      return resposta(200, await desistirAssinatura(supabase, accessToken, body.barbearia_id));
     }
     if (body.acao === 'encerrar' && body.barbearia_id) {
       return resposta(200, await encerrarAssinaturas(supabase, accessToken, body.barbearia_id, body.status));

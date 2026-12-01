@@ -51,6 +51,9 @@ export default function PaginaAssinaturaParceiro() {
   const [modalUpgradeAberto, setModalUpgradeAberto] = React.useState(false);
   const [modalCancelarAberto, setModalCancelarAberto] = React.useState(false);
   const [modalTrocarCartaoAberto, setModalTrocarCartaoAberto] = React.useState(false);
+  const [modalReativarAberto, setModalReativarAberto] = React.useState(false);
+  const [modalDesistirAberto, setModalDesistirAberto] = React.useState(false);
+  const [erroReativacao, setErroReativacao] = React.useState<string | null>(null);
 
   const formatarMoeda = (val: number) =>
     new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(val || 0);
@@ -191,7 +194,57 @@ export default function PaginaAssinaturaParceiro() {
     }
   }
 
-  // 3. Cancelar a renovação automática
+  // 3. Reativar a renovação de uma assinatura cancelada que ainda está no período pago
+  async function lidarComReativarRenovacao(cardToken: string, paymentMethodId: string) {
+    if (!barbearia) return;
+    try {
+      setProcessando(true);
+      setErroReativacao(null);
+      const response = await chamarApi("/api/reativar-assinatura", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          barbearia_id: barbearia.id,
+          card_token: cardToken,
+          payment_method_id: paymentMethodId,
+        }),
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || "Não foi possível reativar a renovação.");
+      setSucesso(data.mensagem || "Renovação reativada.");
+      setModalReativarAberto(false);
+      await carregarDados();
+    } catch (err: any) {
+      setErroReativacao(traduzirErro(err, "Não foi possível reativar a renovação."));
+    } finally {
+      setProcessando(false);
+    }
+  }
+
+  // 4. Desistir da contratação no prazo de 7 dias, com devolução integral
+  async function lidarComDesistirAssinatura() {
+    if (!barbearia) return;
+    try {
+      setProcessando(true);
+      setErro(null);
+      const response = await chamarApi("/api/desistir-assinatura", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ barbearia_id: barbearia.id }),
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || "Não foi possível concluir a desistência.");
+      setSucesso(data.mensagem || "Assinatura cancelada.");
+      setModalDesistirAberto(false);
+      await carregarDados();
+    } catch (err: any) {
+      setErro(traduzirErro(err, "Não foi possível concluir a desistência."));
+    } finally {
+      setProcessando(false);
+    }
+  }
+
+  // 5. Cancelar a renovação automática
   async function lidarComCancelarAssinatura() {
     if (!barbearia) return;
 
@@ -295,6 +348,11 @@ export default function PaginaAssinaturaParceiro() {
   }
   const valorFinalACobrar = Math.max(0.01, Number((precoNovoPlano - creditoRestante).toFixed(2)));
 
+  // Arrependimento: 7 dias a partir da contratação (CDC, art. 49).
+  const dentroPrazoDesistencia = assinaturaAtual
+    ? Date.now() - new Date(assinaturaAtual.criado_em).getTime() <= 7 * 24 * 60 * 60 * 1000
+    : false;
+  const renovacaoCancelada = Boolean(assinaturaAtual?.data_cancelamento) && !barbearia.recorrencia_ativa;
   const cartaoRenovacao = barbearia.mercado_pago_card_last_four
     ? `${barbearia.mercado_pago_card_brand || "Cartão"} final ${barbearia.mercado_pago_card_last_four}`
     : null;
@@ -390,6 +448,20 @@ export default function PaginaAssinaturaParceiro() {
                 : "Cadastre um cartão ao assinar um plano."}
             </p>
           </div>
+          {ativa && renovacaoCancelada && assinaturaAtual && new Date(assinaturaAtual.data_fim) > new Date() && (
+            <Button
+              variante="fantasma"
+              tamanho="sm"
+              leftIcon={<RefreshCw className="h-4 w-4" aria-hidden="true" />}
+              onClick={() => {
+                setErroReativacao(null);
+                setModalReativarAberto(true);
+              }}
+              className="shrink-0 text-xs text-[#B45A2B] font-bold"
+            >
+              Reativar renovação
+            </Button>
+          )}
           {ativa && barbearia.recorrencia_ativa && (
             <Button
               variante="fantasma"
@@ -521,6 +593,15 @@ export default function PaginaAssinaturaParceiro() {
                           ? "Renovação Automática Ativa"
                           : "Vigência em Andamento"}
                       </div>
+                      {ativa && dentroPrazoDesistencia && (
+                        <button
+                          type="button"
+                          onClick={() => setModalDesistirAberto(true)}
+                          className="text-xs text-[#B45A2B] hover:underline font-medium text-center py-1 transition-colors"
+                        >
+                          Desistir e receber de volta
+                        </button>
+                      )}
                       {(barbearia.recorrencia_ativa || ativa) && (
                         <button
                           type="button"
@@ -671,6 +752,67 @@ export default function PaginaAssinaturaParceiro() {
             onToken={(token, paymentMethodId) => lidarComTrocarCartaoRenovacao(token, paymentMethodId)}
             onCancel={() => setModalTrocarCartaoAberto(false)}
           />
+        </div>
+      </Modal>
+
+      {/* MODAL: Reativar a renovação (sem cobrança agora) */}
+      <Modal
+        aberto={modalReativarAberto}
+        aoFechar={() => {
+          setModalReativarAberto(false);
+          setErroReativacao(null);
+        }}
+        titulo="Reativar renovação"
+        descricao={assinaturaAtual?.data_fim
+          ? `Nada será cobrado agora. A renovação começa em ${formatarData(assinaturaAtual.data_fim)}.`
+          : "Nada será cobrado agora."}
+        tamanho="md"
+      >
+        <div className="flex flex-col gap-4">
+          {erroReativacao && (
+            <Alert variante="erro" className="p-3">
+              <AlertDescription>{erroReativacao}</AlertDescription>
+            </Alert>
+          )}
+          <MercadoPagoCardForm
+            idPrefix="reativar-renovacao"
+            amount={Number(assinaturaAtual?.valor) || 1}
+            cardholderEmail={emailPagador || barbearia.email || ""}
+            loading={processando}
+            submitLabel="Reativar renovação"
+            onToken={(token, paymentMethodId) => lidarComReativarRenovacao(token, paymentMethodId)}
+            onCancel={() => setModalReativarAberto(false)}
+          />
+        </div>
+      </Modal>
+
+      {/* MODAL: Desistir da contratação (devolução integral) */}
+      <Modal
+        aberto={modalDesistirAberto}
+        aoFechar={() => setModalDesistirAberto(false)}
+        titulo="Desistir da contratação?"
+        descricao="Você tem 7 dias a partir da contratação para desistir."
+        tamanho="md"
+      >
+        <div className="flex flex-col gap-4 text-xs">
+          <div className="p-3.5 rounded-xl bg-neutral-100 dark:bg-neutral-800/60 border border-neutral-200 dark:border-neutral-700 flex flex-col gap-2">
+            <span>O valor pago será devolvido integralmente e a renovação será cancelada.</span>
+            <span>O acesso é encerrado agora, e a devolução segue o prazo do seu meio de pagamento.</span>
+          </div>
+          <div className="flex items-center justify-end gap-2 pt-3 border-t border-neutral-200 dark:border-neutral-800">
+            <Button type="button" variante="fantasma" onClick={() => setModalDesistirAberto(false)} disabled={processando}>
+              Manter Assinatura
+            </Button>
+            <Button
+              type="button"
+              variante="cancelar-destrutivo"
+              carregando={processando}
+              disabled={processando}
+              onClick={lidarComDesistirAssinatura}
+            >
+              Desistir e devolver
+            </Button>
+          </div>
         </div>
       </Modal>
 

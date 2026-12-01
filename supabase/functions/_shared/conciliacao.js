@@ -142,6 +142,42 @@ export async function encerrarAssinaturas(supabase, accessToken, barbeariaId, st
 }
 
 /** Rotina periódica: recupera notificações perdidas e ações não concluídas. */
+/** Desistência no prazo de 7 dias: cancela a renovação, devolve os pagamentos aprovados e encerra o acesso. */
+export async function desistirAssinatura(supabase, accessToken, barbeariaId, agora = Date.now()) {
+  const { data: assinatura, error } = await supabase.from('assinaturas')
+    .select('id, status, criado_em, mercado_pago_subscription_id')
+    .eq('barbearia_id', barbeariaId).in('status', ['ativa', 'agendada', 'pendente'])
+    .order('criado_em', { ascending: false }).limit(1).maybeSingle();
+  if (error) throw new Error('Não foi possível consultar a assinatura.');
+  if (!assinatura) return { ok: false, motivo: 'sem_assinatura' };
+  if (agora - new Date(assinatura.criado_em).getTime() > 7 * 86400000) {
+    return { ok: false, motivo: 'prazo_encerrado' };
+  }
+
+  // Primeiro impede novas cobranças; depois devolve o que já foi pago.
+  if (assinatura.mercado_pago_subscription_id
+    && !await cancelarNoMercadoPago(accessToken, assinatura.mercado_pago_subscription_id)) {
+    throw new Error('O Mercado Pago não confirmou o cancelamento da renovação.');
+  }
+
+  const { data: pagamentos, error: erroPagamentos } = await supabase.from('assinaturas_pagamentos')
+    .select('mercado_pago_payment_id').eq('assinatura_id', assinatura.id).eq('status', 'aprovado');
+  if (erroPagamentos) throw new Error('Não foi possível listar os pagamentos.');
+
+  let reembolsos = 0;
+  for (const pagamento of pagamentos || []) {
+    const id = encodeURIComponent(pagamento.mercado_pago_payment_id);
+    const atual = await consultar(accessToken, `/v1/payments/${id}`);
+    if (atual.status === 'refunded') continue;
+    const reembolso = await requisitarMercadoPago(`/v1/payments/${id}/refunds`, accessToken, { method: 'POST', body: JSON.stringify({}) });
+    if (!reembolso.ok) throw new Error(`O Mercado Pago não confirmou a devolução do pagamento ${pagamento.mercado_pago_payment_id}.`);
+    reembolsos += 1;
+  }
+
+  const resultado = await chamar(supabase, 'registrar_desistencia_assinatura', { p_assinatura_id: assinatura.id });
+  return { ok: true, resultado, reembolsos };
+}
+
 export async function conciliarPendentes(supabase, accessToken, agora = Date.now()) {
   const dia = 86400000;
   const { data, error } = await supabase.from('assinaturas')

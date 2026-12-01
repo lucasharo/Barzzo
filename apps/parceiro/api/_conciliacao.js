@@ -20,3 +20,8 @@ export function conciliarAssinatura(preapprovalId) {
 export function encerrarAssinaturas(barbeariaId, status) {
   return chamarFuncao({ acao: 'encerrar', barbearia_id: barbeariaId, status });
 }
+
+/** Desistência no prazo de 7 dias: cancela a renovação, devolve os pagamentos e encerra o acesso. */
+export function desistirAssinatura(barbeariaId) {
+  return chamarFuncao({ acao: 'desistir', barbearia_id: barbeariaId });
+}
