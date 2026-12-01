@@ -87,6 +87,8 @@ Provar em sandbox antes de implementar: `start_date` futuro, reajuste após a pr
 
 ### 3.6 Webhook e conciliação
 
+> Alterado pelo PO em 2026-12-01: o webhook e a conciliação rodam na Edge Function do Supabase; a rota da Vercel só repassa; rotina por `pg_cron`; sem exigir segredo enquanto o painel não tiver um. Detalhes em `RESULTADO.md`.
+
 - Manter um único endpoint (proposta: `/api/webhooks/mercadopago`, já documentado). Conferir a URL configurada no painel antes de desligar a Edge Function.
 - Segredo obrigatório em todo ambiente publicado.
 - Consultar o recurso no Mercado Pago, aplicar a RPC e só então marcar como processado. Erro responde 500 para o provedor repetir.

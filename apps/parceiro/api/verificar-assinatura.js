@@ -1,5 +1,6 @@
 import { createClient } from '@supabase/supabase-js';
 import { aplicarCors, exigirGestorDaBarbearia } from './_seguranca.js';
+import { conciliarAssinatura } from './_conciliacao.js';
 
 export default async function handler(req, res) {
   if (aplicarCors(req, res)) return;
@@ -14,6 +15,12 @@ export default async function handler(req, res) {
 
     const supabase = createClient(supabaseUrl, serviceKey);
     if (!await exigirGestorDaBarbearia(req, res, supabase, barbeariaId)) return;
+    const { data: emAndamento } = await supabase.from('assinaturas')
+      .select('mercado_pago_subscription_id')
+      .eq('barbearia_id', barbeariaId).in('status', ['pendente', 'agendada']).maybeSingle();
+    if (emAndamento?.mercado_pago_subscription_id) {
+      await conciliarAssinatura(emAndamento.mercado_pago_subscription_id);
+    }
     const { data: assinatura, error } = await supabase.from('assinaturas')
       .select('id, plano_id, ciclo, status, data_fim')
       .eq('barbearia_id', barbeariaId).order('criado_em', { ascending: false }).limit(1).maybeSingle();

@@ -26,7 +26,8 @@ export default async function handler(req, res) {
     if (!card) return res.status(404).json({ error: 'Esse cartão não está mais salvo no Mercado Pago.' });
 
     const { data: assinatura, error: subscriptionError } = await supabase.from('assinaturas')
-      .select('id, mercado_pago_subscription_id').eq('barbearia_id', barbeariaId).eq('status', 'ativa')
+      .select('id, mercado_pago_subscription_id').eq('barbearia_id', barbeariaId).in('status', ['ativa', 'agendada'])
+      .is('data_cancelamento', null)
       .order('criado_em', { ascending: false }).limit(1).maybeSingle();
     if (subscriptionError) throw subscriptionError;
 

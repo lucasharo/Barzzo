@@ -1,7 +1,7 @@
 import { createClient } from '@supabase/supabase-js';
 import { aplicarCors, exigirGestorDaBarbearia } from './_seguranca.js';
 import { listarCartoesMercadoPago } from './_mercado-pago-cartoes.js';
-import { requisitarMercadoPago } from './_mercado-pago.js';
+import { encerrarAssinaturas } from './_conciliacao.js';
 
 function erroMercadoPago(acao, status, dados, requestId) {
   const causas = Array.isArray(dados?.cause)
@@ -42,15 +42,12 @@ export default async function handler(req, res) {
     }
 
     const eraPrincipal = String(barbearia.mercado_pago_card_id) === String(cardId);
-    const { data: assinatura } = eraPrincipal ? await supabase.from('assinaturas')
-      .select('id, mercado_pago_subscription_id').eq('barbearia_id', barbeariaId).eq('status', 'ativa')
-      .order('criado_em', { ascending: false }).limit(1).maybeSingle() : { data: null };
-
-    if (eraPrincipal && assinatura?.mercado_pago_subscription_id) {
-      const cancelamento = await requisitarMercadoPago(`/preapproval/${encodeURIComponent(assinatura.mercado_pago_subscription_id)}`, mpAccessToken, {
-        method: 'PUT', body: JSON.stringify({ status: 'cancelled' }),
-      });
-      if (!cancelamento.ok) return res.status(502).json({ error: erroMercadoPago('cancelar a renovação antes de excluir o cartão', cancelamento.status, cancelamento.dados) });
+    let cancelouRenovacao = false;
+    if (eraPrincipal) {
+      // Excluir o cartão principal encerra a renovação (status 'cancelled' no Mercado Pago).
+      const resultado = await encerrarAssinaturas(barbeariaId);
+      if (!resultado.ok) return res.status(502).json({ error: erroMercadoPago('cancelar a renovação antes de excluir o cartão', 502, {}) });
+      cancelouRenovacao = resultado.assinaturas.length > 0;
     }
 
     const response = await fetch(`${cardsUrl}/${encodeURIComponent(cardId)}`, {
@@ -97,7 +94,7 @@ export default async function handler(req, res) {
     return res.status(200).json({
       sucesso: true,
       recorrencia_ativa: eraPrincipal ? false : undefined,
-      aviso: eraPrincipal && assinatura?.mercado_pago_subscription_id
+      aviso: cancelouRenovacao
         ? 'Cartão excluído e renovação automática cancelada. Seu acesso segue ativo até o fim do ciclo.'
         : undefined,
     });
