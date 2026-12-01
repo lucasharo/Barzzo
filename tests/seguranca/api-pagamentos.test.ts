@@ -1,5 +1,4 @@
 import { readFileSync } from "node:fs";
-import { createHmac } from "node:crypto";
 import { describe, expect, it, vi } from "vitest";
 // @ts-expect-error utilitário JS das rotas de /api
 import {
@@ -7,7 +6,6 @@ import {
   exigirGestorDaBarbearia,
   exigirSegredoDeCron,
   obterUrlWebhookMercadoPago,
-  validarAssinaturaWebhookMercadoPago,
 } from "../../apps/parceiro/api/_seguranca.js";
 // @ts-expect-error utilitário JS das rotas de /api
 import { ehEmailTesteLegado, EMAIL_COMPRADOR_TESTE_BARBEARIA_02, extrairReferenciasDaRede, obterEmailPagadorMercadoPago, sanitizarRespostaMercadoPago } from "../../apps/parceiro/api/_mercado-pago.js";
@@ -113,65 +111,29 @@ describe("API de pagamentos do Parceiro", () => {
     expect(estranha.headers["Access-Control-Allow-Origin"]).toBeUndefined();
   });
 
-  it("webhook de pagamento usa a URL de produção e aceita configuração explícita", () => {
-    const webhookAnterior = process.env.MERCADO_PAGO_WEBHOOK_URL;
-    const ambienteAnterior = process.env.VERCEL_ENV;
-
+  it("notificações vão para a Edge Function do Supabase e aceitam URL explícita", () => {
+    const webhook = process.env.MERCADO_PAGO_WEBHOOK_URL;
+    const supabase = process.env.NEXT_PUBLIC_SUPABASE_URL;
     try {
       delete process.env.MERCADO_PAGO_WEBHOOK_URL;
-      process.env.VERCEL_ENV = "production";
-      expect(obterUrlWebhookMercadoPago()).toBe(
-        "https://parceiro.barzzo.io/api/webhooks/mercadopago"
-      );
-
+      process.env.NEXT_PUBLIC_SUPABASE_URL = "https://projeto.supabase.co/";
+      expect(obterUrlWebhookMercadoPago()).toBe("https://projeto.supabase.co/functions/v1/mercadopago-webhook");
       process.env.MERCADO_PAGO_WEBHOOK_URL = "https://custom.example/webhook";
       expect(obterUrlWebhookMercadoPago()).toBe("https://custom.example/webhook");
     } finally {
-      if (webhookAnterior === undefined) delete process.env.MERCADO_PAGO_WEBHOOK_URL;
-      else process.env.MERCADO_PAGO_WEBHOOK_URL = webhookAnterior;
-      if (ambienteAnterior === undefined) delete process.env.VERCEL_ENV;
-      else process.env.VERCEL_ENV = ambienteAnterior;
+      if (webhook === undefined) delete process.env.MERCADO_PAGO_WEBHOOK_URL;
+      else process.env.MERCADO_PAGO_WEBHOOK_URL = webhook;
+      if (supabase === undefined) delete process.env.NEXT_PUBLIC_SUPABASE_URL;
+      else process.env.NEXT_PUBLIC_SUPABASE_URL = supabase;
     }
   });
 
-  it("webhook valida a assinatura HMAC enviada pelo Mercado Pago", () => {
-    const segredoAnterior = process.env.MERCADO_PAGO_WEBHOOK_SECRET;
-    const ambienteAnterior = process.env.VERCEL_ENV;
-    const segredo = "segredo-de-teste";
-    const dataId = "123456";
-    const requestId = "req-abc";
-    const ts = "1704908010";
-    const manifesto = `id:${dataId};request-id:${requestId};ts:${ts};`;
-    const v1 = createHmac("sha256", segredo).update(manifesto).digest("hex");
-    const req = {
-      headers: { "x-signature": `ts=${ts},v1=${v1}`, "x-request-id": requestId },
-      query: { "data.id": dataId },
-      body: {},
-    };
-
-    try {
-      process.env.MERCADO_PAGO_WEBHOOK_SECRET = segredo;
-      process.env.VERCEL_ENV = "production";
-      expect(validarAssinaturaWebhookMercadoPago(req)).toBe(true);
-      expect(validarAssinaturaWebhookMercadoPago({ ...req, headers: { ...req.headers, "x-request-id": "req-otro" } })).toBe(false);
-
-      delete process.env.MERCADO_PAGO_WEBHOOK_SECRET;
-      expect(validarAssinaturaWebhookMercadoPago(req)).toBe(false);
-    } finally {
-      if (segredoAnterior === undefined) delete process.env.MERCADO_PAGO_WEBHOOK_SECRET;
-      else process.env.MERCADO_PAGO_WEBHOOK_SECRET = segredoAnterior;
-      if (ambienteAnterior === undefined) delete process.env.VERCEL_ENV;
-      else process.env.VERCEL_ENV = ambienteAnterior;
-    }
-  });
-
-  it("webhook registra e processa eventos sem usar catch em builders do Supabase", () => {
+  it("o endereço antigo só repassa a notificação e não encaminha ações internas", () => {
     const codigo = rota("webhooks/mercadopago.js");
-    expect(codigo).toContain("const { error: erroRegistroEvento } = await supabase.from('eventos_webhook_mercadopago').insert({");
-    expect(codigo).toContain("if (erroRegistroEvento?.code === '23505')");
-    expect(codigo).toContain("if (erroRegistroEvento) throw erroRegistroEvento");
-    expect(codigo).not.toContain(".insert({\n      evento_id: eventoId,");
-    expect(codigo).not.toContain("}).catch(() => {})");
+    expect(codigo).toContain("/functions/v1/mercadopago-webhook");
+    expect(codigo).toContain("const { acao: _acao, ...corpo }");
+    expect(codigo).not.toContain("createClient");
+    expect(codigo).not.toContain("Authorization");
   });
 
   it("build do Parceiro não inclui variáveis privadas do backend no bundle", () => {
@@ -183,12 +145,14 @@ describe("API de pagamentos do Parceiro", () => {
     expect(config).not.toContain('"process.env": JSON.stringify(mergedEnv)');
   });
 
-  it("assinatura recorrente só ativa após resposta autorizada da API de Assinaturas", () => {
+  it("a rota de assinatura não libera acesso: isso depende de fatura aprovada", () => {
     const codigo = rota("assinar-com-cartao.js");
     expect(codigo).toContain("preapproval.dados.status !== 'authorized'");
     expect(codigo).toContain("fetch('https://api.mercadopago.com/preapproval'");
-    expect(codigo).toContain("status_assinatura: 'ativo'");
-    expect(codigo).not.toContain("status_assinatura: 'ativa'");
+    expect(codigo).toContain("status: 'pendente'");
+    expect(codigo).toContain("conciliarAssinatura(");
+    expect(codigo).not.toContain("status_assinatura");
+    expect(codigo).not.toContain("status: 'ativa'");
     expect(codigo).not.toContain("/v1/payments");
     expect(codigo).not.toContain("MP_SANDBOX_");
     expect(codigo).not.toContain("MP_TEST_");
@@ -196,16 +160,19 @@ describe("API de pagamentos do Parceiro", () => {
   });
 
   it("cancela preapprovals usando o status aceito pelo Mercado Pago", () => {
-    for (const arquivo of ["assinar-com-cartao.js", "cancelar-assinatura.js", "remover-cartao.js"]) {
-      const codigo = rota(arquivo);
-      expect(codigo, arquivo).toContain("status: 'cancelled'");
-      expect(codigo, arquivo).not.toContain("status: 'canceled'");
+    const nucleo = readFileSync(new URL("../../supabase/functions/_shared/conciliacao.js", import.meta.url), "utf8");
+    for (const codigo of [nucleo, rota("assinar-com-cartao.js")]) {
+      expect(codigo).toContain("status: 'cancelled'");
+      expect(codigo).not.toContain("status: 'canceled'");
+    }
+    for (const arquivo of ["cancelar-assinatura.js", "remover-cartao.js"]) {
+      expect(rota(arquivo), arquivo).toContain("encerrarAssinaturas(");
     }
   });
 
   it("cria assinatura recorrente com cartão salvo ou token novo validado uma vez no campo seguro de CVV", () => {
     const codigo = rota("assinar-com-cartao.js");
-    expect(codigo).toContain("if (!card_token)");
+    expect(codigo).toContain("if (!card_token && !simular)");
     expect(codigo).toContain("const cartaoNovo = Boolean(novo_cartao)");
     expect(codigo).toContain("if (cartaoNovo)");
     expect(codigo).toContain("let idCartaoAutorizado = preapproval.dados.card_id");
@@ -261,7 +228,7 @@ describe("API de pagamentos do Parceiro", () => {
     const api = rota("remover-cartao.js");
     expect(api).toContain("'Content-Type': 'application/json'");
     expect(api).toContain("erroMercadoPago('excluir o cartão'");
-    expect(api).toContain("status: 'cancelled'");
+    expect(api).toContain("encerrarAssinaturas(");
     expect(api).not.toContain("criarTokenDeCartaoSalvo");
     expect(api).toContain("recorrencia_ativa: false");
     expect(codigo).toContain("Excluir o cartão principal cancela a renovação automática.");

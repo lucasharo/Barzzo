@@ -3,9 +3,9 @@
 - Branch: feature/init
 - Task ativa: 14 — Assinaturas (regras novas e correções), liberada pelo PO em 2026-12-01 à frente da 13
 - Estado: EM_DESENVOLVIMENTO
-- Próximo agente: Dev; Etapa 1 aplicada no Supabase DEV e publicada pela release/init em 2026-12-01; próxima: Etapa 2 (ver `tarefas/14-assinaturas-regras/RESULTADO.md`)
+- Próximo agente: Dev; Etapa 1 aplicada no Supabase DEV e publicada pela release/init em 2026-12-01; Etapa 2 implementada localmente, publicada no DEV com webhook no Supabase, falta validar no sandbox do Mercado Pago (ver `tarefas/14-assinaturas-regras/RESULTADO.md`)
 - Acesso ao Supabase DEV: disponível pela CLI vinculada (conferido em 2026-12-01); a migration `20261127202057` está aplicada e versionada
-- Pendências da 14 (etapas 2 e 3): chave Pix, URL e segredo do webhook no Mercado Pago
+- Pendências da 14 (etapa 3): chave Pix na conta do Mercado Pago
 - Task 13 segue BLOQUEADA_POR_DECISAO: confirmar organização Supabase para cotar o custo do PRD; depois configurar Vercel e DNS
 
 | Task | Issue | Nome | Estado |

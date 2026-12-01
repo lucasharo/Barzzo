@@ -1,5 +1,42 @@
 # Task 14: Resultado
 
+## Etapa 2 (cartão), 2026-12-01
+
+Implementada e **publicada no DEV** com autorização do PO (migration `20261201160000`, função `mercadopago-webhook` e app pela `release/init`).
+
+### Conferência no DEV
+- Função: GET 200; ação sem autorização e rotina com segredo errado 401; chave de serviço aceita.
+- Rotina disparada pelo banco: resposta 200, `{"conferidas":0,"falhas":0}`. `pg_cron` ativo e Vault com URL e segredo.
+- Nenhuma cobrança feita no Mercado Pago.
+
+### Entregue
+- Migration `20261201160000_assinatura_cartao_transicoes.sql`: RPCs de pagamento aprovado, recusado, estorno e recorrência (só backend); uma assinatura em andamento por barbearia; status por pagamento; eventos do webhook com `recebido`, `processado` e `erro`. A RPC antiga deixa de ativar sem pagamento.
+- `supabase/functions/_shared`: conciliação e webhook na Edge Function `mercadopago-webhook`, única porta de transição. A rota de webhook da Vercel só repassa; o backend da Vercel chama a função com a chave de serviço.
+- `api/assinar-com-cartao.js`: ciclo anual, `simular`, agendamento no teste com `start_date`, upgrade com crédito pelas datas reais, recusa de redução, limite de profissionais no teste, sem liberar acesso.
+- Rotina horária por `pg_cron` (substitui o cron da Vercel); cancelamento e exclusão de cartão encerram toda assinatura em aberto.
+- Notificações passam a ser informadas ao Mercado Pago no endereço da função.
+
+### Decisão do PO (2026-12-01)
+Webhook pelo Supabase, mantendo a configuração atual do Mercado Pago, sem mudança no painel. Hoje não há `MERCADO_PAGO_WEBHOOK_SECRET` (nem no Supabase nem na Vercel): a assinatura da notificação só é conferida se o segredo existir. Substitui o item "segredo obrigatório" do plano.
+
+### Verificação
+- RPCs e rotina ensaiadas no DEV em transação revertida; nada ficou gravado.
+- 356 testes, typecheck, lint e build aprovados. A função não foi executada em Deno (não instalado localmente).
+- Token do Mercado Pago e chave de serviço da função conferidos como iguais aos do ambiente local, sem exibir valores.
+
+### Não provado
+- Sandbox do Mercado Pago: `start_date` futuro, reajuste após a primeira fatura, frequência de 12 meses e valor mínimo (adotado R$ 1,00).
+- Telas: sem alteração visual; anual, estado pendente e Pro no teste ficam para a Etapa 5.
+
+### Ordem de publicação
+1. Aplicar a migration.
+2. Publicar a função: `supabase functions deploy mercadopago-webhook --no-verify-jwt`.
+3. Cadastrar `BARZZO_CONCILIACAO_URL` no Vault.
+4. Commit e publicação pela `release/init`.
+
+### Observação
+Ao trocar um pedido agendado, o anterior é cancelado antes de o novo ser autorizado; se o novo falhar, é preciso assinar de novo.
+
 ## Etapa 1 (base), 2026-12-01
 
 Implementada e **aplicada no Supabase DEV** com autorização do PO. Commit e publicação do app em DEV (`release/init`) autorizados pelo PO em 2026-12-01. APK Android não gerado nesta etapa.
