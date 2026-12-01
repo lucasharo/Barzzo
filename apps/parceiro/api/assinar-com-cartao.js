@@ -179,7 +179,7 @@ export default async function handler(req, res) {
       console.error('[Assinatura Mercado Pago] assinatura não autorizada', JSON.stringify(diagnostico));
       if (preapproval.dados?.id) {
         await requisitarMercadoPago(`/preapproval/${encodeURIComponent(preapproval.dados.id)}`, mpAccessToken, {
-          method: 'PUT', body: JSON.stringify({ status: 'canceled' }),
+          method: 'PUT', body: JSON.stringify({ status: 'cancelled' }),
         });
       }
       await supabase.from('assinaturas').delete().eq('id', assinaturaId).eq('status', 'pendente');
@@ -201,7 +201,7 @@ export default async function handler(req, res) {
       }
       if (!idCartaoAutorizado) {
         await requisitarMercadoPago(`/preapproval/${encodeURIComponent(preapproval.dados.id)}`, mpAccessToken, {
-          method: 'PUT', body: JSON.stringify({ status: 'canceled' }),
+          method: 'PUT', body: JSON.stringify({ status: 'cancelled' }),
         });
         await supabase.from('assinaturas').delete().eq('id', assinaturaId).eq('status', 'pendente');
         return res.status(502).json({ error: 'O Mercado Pago autorizou a assinatura, mas não retornou o cartão associado. A assinatura foi cancelada para evitar cobrança sem cartão gerenciável.' });
@@ -227,7 +227,7 @@ export default async function handler(req, res) {
       );
       if (!atualizarValorFuturo.ok) {
         await requisitarMercadoPago(`/preapproval/${encodeURIComponent(preapproval.dados.id)}`, mpAccessToken, {
-          method: 'PUT', body: JSON.stringify({ status: 'canceled' }),
+          method: 'PUT', body: JSON.stringify({ status: 'cancelled' }),
         });
         await supabase.from('assinaturas').delete().eq('id', assinaturaId).eq('status', 'pendente');
         const diagnostico = { status_http: atualizarValorFuturo.status, resposta: sanitizarRespostaMercadoPago(atualizarValorFuturo.dados) };
@@ -240,11 +240,11 @@ export default async function handler(req, res) {
       const cancelamentoAnterior = await requisitarMercadoPago(
         `/preapproval/${encodeURIComponent(assinaturaAtual.mercado_pago_subscription_id)}`,
         mpAccessToken,
-        { method: 'PUT', body: JSON.stringify({ status: 'canceled' }) },
+        { method: 'PUT', body: JSON.stringify({ status: 'cancelled' }) },
       );
       if (!cancelamentoAnterior.ok) {
         await requisitarMercadoPago(`/preapproval/${encodeURIComponent(preapproval.dados.id)}`, mpAccessToken, {
-          method: 'PUT', body: JSON.stringify({ status: 'canceled' }),
+          method: 'PUT', body: JSON.stringify({ status: 'cancelled' }),
         });
         await supabase.from('assinaturas').delete().eq('id', assinaturaId);
         return res.status(502).json({ error: 'Não foi possível trocar a assinatura atual com segurança. Nenhuma nova renovação foi mantida.' });
@@ -269,7 +269,7 @@ export default async function handler(req, res) {
     }).eq('id', assinaturaId).select().single();
     if (erroNova || !novaAssinatura) {
       await requisitarMercadoPago(`/preapproval/${encodeURIComponent(preapproval.dados.id)}`, mpAccessToken, {
-        method: 'PUT', body: JSON.stringify({ status: 'canceled' }),
+        method: 'PUT', body: JSON.stringify({ status: 'cancelled' }),
       });
       await supabase.from('assinaturas').delete().eq('id', assinaturaId);
       throw new Error('Falha ao registrar a assinatura autorizada no Barzzo.');

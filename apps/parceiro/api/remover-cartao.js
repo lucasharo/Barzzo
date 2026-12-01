@@ -48,7 +48,7 @@ export default async function handler(req, res) {
 
     if (eraPrincipal && assinatura?.mercado_pago_subscription_id) {
       const cancelamento = await requisitarMercadoPago(`/preapproval/${encodeURIComponent(assinatura.mercado_pago_subscription_id)}`, mpAccessToken, {
-        method: 'PUT', body: JSON.stringify({ status: 'canceled' }),
+        method: 'PUT', body: JSON.stringify({ status: 'cancelled' }),
       });
       if (!cancelamento.ok) return res.status(502).json({ error: erroMercadoPago('cancelar a renovação antes de excluir o cartão', cancelamento.status, cancelamento.dados) });
     }
