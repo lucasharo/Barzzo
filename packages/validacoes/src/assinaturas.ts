@@ -36,7 +36,7 @@ export const esquemaBeneficioAssinatura = z.object({
 export const esquemaCheckoutAssinatura = z.object({
   barbearia_id: z.string().uuid("ID da barbearia inválido."),
   plano_id: z.string().uuid("ID do plano inválido."),
-  ciclo: z.enum(["mensal", "semestral"], {
+  ciclo: z.enum(["mensal", "semestral", "anual"], {
     required_error: "Selecione o ciclo de cobrança.",
   }),
 });

@@ -21,6 +21,8 @@ export interface Barbearia {
   status_assinatura: "trial" | "ativa" | "ativo" | "vencida" | "inadimplente" | "suspensa" | "cancelada" | "cancelado";
   trial_inicio: string;
   trial_fim: string;
+  /** Plano escolhido para o teste de 30 dias; nulo em barbearias antigas (tratadas como Pro). */
+  plano_trial_id?: string | null;
   onboarding_concluido: boolean;
   mercado_pago_customer_id?: string | null;
   mercado_pago_card_id?: string | null;

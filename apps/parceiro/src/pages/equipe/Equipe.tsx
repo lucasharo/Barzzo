@@ -1,6 +1,6 @@
 
 import * as React from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import {
   Button,
   Card,
@@ -30,7 +30,9 @@ export default function PaginaEquipe() {
   const [profissionais, setProfissionais] = React.useState<Profissional[]>([]);
   const [membros, setMembros] = React.useState<MembroBarbearia[]>([]);
   const [profissionaisComHorarioAtivo, setProfissionaisComHorarioAtivo] = React.useState<Set<string>>(new Set());
-  const [mostrarFormulario, setMostrarFormulario] = React.useState(false);
+  const [searchParams] = useSearchParams();
+  // `?novo=1` (vindo do cadastro da barbearia) já abre o formulário de novo profissional.
+  const [mostrarFormulario, setMostrarFormulario] = React.useState(searchParams.get("novo") === "1");
 
   // Form novo profissional
   const [nome, setNome] = React.useState("");

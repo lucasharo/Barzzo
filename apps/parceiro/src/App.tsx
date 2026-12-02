@@ -24,6 +24,7 @@ import PaginaInfluenciadorCadastro from "./pages/influenciador/Cadastro";
 import PaginaInfluenciadores from "./pages/influenciadores/Influenciadores";
 import PaginaNotificacoes from "./pages/notificacoes/Notificacoes";
 import PaginaOnboarding from "./pages/onboarding/Onboarding";
+import PaginaEscolherPlano from "./pages/onboarding/EscolherPlano";
 import PaginaInicialParceiro from "./pages/Home";
 import PaginaPainel from "./pages/painel/Painel";
 import PaginaDetalhesProduto from "./pages/produtos/Detalhes";
@@ -78,6 +79,7 @@ export default function App() {
           <Route path="/influenciador/painel" element={<PaginaInfluenciadorPainel />} />
           <Route path="/influenciadores" element={<PaginaInfluenciadores />} />
           <Route path="/notificacoes" element={<PaginaNotificacoes />} />
+          <Route path="/escolher-plano" element={<PaginaEscolherPlano />} />
           <Route path="/onboarding" element={<PaginaOnboarding />} />
           <Route path="/entrar" element={<PaginaEntrarParceiro />} />
           <Route path="/cadastro" element={<PaginaCadastroParceiro />} />

@@ -23,15 +23,13 @@ describe("Validações Zod — Autenticação e Usuário", () => {
       }
     });
 
-    it("deve rejeitar senha com menos de 6 caracteres", () => {
-      const dados = { email: "usuario@barzzo.com", senha: "123" };
-      const resultado = esquemaLogin.safeParse(dados);
-      expect(resultado.success).toBe(false);
-      if (!resultado.success) {
-        expect(resultado.error.errors[0]?.message).toBe(
-          "A senha deve ter no mínimo 6 caracteres"
-        );
+    it("deve rejeitar senha vazia no login, sem exigir tamanho (contas antigas)", () => {
+      const vazia = esquemaLogin.safeParse({ email: "usuario@barzzo.com", senha: "" });
+      expect(vazia.success).toBe(false);
+      if (!vazia.success) {
+        expect(vazia.error.errors[0]?.message).toBe("Senha é obrigatória");
       }
+      expect(esquemaLogin.safeParse({ email: "usuario@barzzo.com", senha: "123456" }).success).toBe(true);
     });
   });
 
@@ -138,5 +136,19 @@ describe("Validações Zod — Autenticação e Usuário", () => {
       });
       expect(resultado.success).toBe(false);
     });
+  });
+});
+
+describe("Senha mínima de 8 caracteres", () => {
+  const base = { nome: "Maria Souza", email: "maria@barzzo.com" };
+
+  it("rejeita cadastro com senha de 7 caracteres", () => {
+    const r = esquemaCadastro.safeParse({ ...base, senha: "1234567", confirmarSenha: "1234567" });
+    expect(r.success).toBe(false);
+    if (!r.success) expect(r.error.errors[0]?.message).toBe("A senha deve ter no mínimo 8 caracteres");
+  });
+
+  it("aceita cadastro com senha de 8 caracteres", () => {
+    expect(esquemaCadastro.safeParse({ ...base, senha: "12345678", confirmarSenha: "12345678" }).success).toBe(true);
   });
 });

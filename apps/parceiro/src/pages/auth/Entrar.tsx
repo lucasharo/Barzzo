@@ -16,6 +16,7 @@ import { esquemaLogin, esquemaRecuperarSenha } from "@barzzo/validacoes";
 import { criarClienteSupabaseBrowser } from "@barzzo/supabase";
 import { obterMembroAtual } from "../../lib/unidade-atual";
 import { traduzirErro, urlRedirectAutenticacao } from "@barzzo/utilitarios";
+import { PassosCadastro } from "../../components/PassosCadastro";
 import { Store, Award, LogIn, Mail } from "lucide-react";
 import { URL_WEB_PARCEIRO } from "../../lib/api";
 
@@ -139,7 +140,9 @@ export default function PaginaEntrarParceiro() {
   };
 
   return (
-    <div className="flex-1 flex items-center justify-center py-10 px-4">
+    <div className="flex-1 flex flex-col items-center justify-center gap-6 py-10 px-4">
+      {/* Cadastro de barbearia: mostra em que passo está (2 Conta). */}
+      {retornoUrl?.startsWith("/onboarding") && <PassosCadastro atual={2} />}
       <Card camada="primaria" className="w-full max-w-md">
         <CardHeader className="text-center">
           <div className="flex justify-center mb-2">
