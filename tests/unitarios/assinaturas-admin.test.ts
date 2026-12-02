@@ -4,6 +4,9 @@ import {
   verificarAcessoPlano,
   validarCapacidadeEquipe,
   calcularEconomiaSemestral,
+  calcularEconomiaCiclo,
+  calcularPrecoMensalEquivalente,
+  MESES_PAGOS_POR_CICLO,
   formatarAcaoAuditoria,
 } from "@barzzo/dominio";
 import {
@@ -253,5 +256,27 @@ describe("Task 10 — Assinaturas, Governança Admin e Auditoria", () => {
       });
       expect(res.success).toBe(true);
     });
+  });
+});
+
+describe("Regra de ciclos: semestral paga 5 de 6 meses, anual paga 10 de 12", () => {
+  it("meses pagos por ciclo", () => {
+    expect(MESES_PAGOS_POR_CICLO).toEqual({ mensal: 1, semestral: 5, anual: 10 });
+  });
+
+  it("valor por mês = total do ciclo / meses do ciclo", () => {
+    expect(calcularPrecoMensalEquivalente(949, "semestral")).toBe(158.17);
+    expect(calcularPrecoMensalEquivalente(1899, "anual")).toBe(158.25);
+    expect(calcularPrecoMensalEquivalente(189.9, "mensal")).toBe(189.9);
+  });
+
+  it("economia equivale a 1 mês no semestral e 2 meses no anual (17%)", () => {
+    expect(calcularEconomiaCiclo(189.9, 1899, "anual")).toEqual({ economiaTotal: 379.8, percentualEconomia: 17 });
+    expect(calcularEconomiaCiclo(99.9, 499, "semestral").percentualEconomia).toBe(17);
+  });
+
+  it("checkout aceita o ciclo anual", () => {
+    const base = { barbearia_id: "11111111-1111-4111-8111-111111111111", plano_id: "22222222-2222-4222-8222-222222222222" };
+    expect(esquemaCheckoutAssinatura.safeParse({ ...base, ciclo: "anual" }).success).toBe(true);
   });
 });

@@ -1,5 +1,5 @@
 import * as React from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, Navigate, useNavigate, useSearchParams } from "react-router-dom";
 import {
   Button,
   Card,
@@ -24,10 +24,16 @@ import {
   traduzirErro,
 } from "@barzzo/utilitarios";
 import { criarClienteSupabaseBrowser } from "@barzzo/supabase";
+import { PassosCadastro } from "../../components/PassosCadastro";
+import { gravarPlanoDoTeste, lerPlanoDoTeste, rotaOnboarding } from "../../lib/plano-teste";
 import { CheckCircle2, Store, MapPin, Users, ArrowRight, LogIn, UserPlus } from "lucide-react";
 
 export default function PaginaOnboarding() {
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  // Plano do teste de 30 dias, escolhido antes do cadastro (URL ou última escolha da sessão).
+  const planoEscolhido = lerPlanoDoTeste(searchParams.get("plano"));
+  const [dadosPlano, setDadosPlano] = React.useState<{ id: string; nome: string; preco_mensal: number } | null>(null);
   const [carregandoSessao, setCarregandoSessao] = React.useState(true);
   const [usuario, setUsuario] = React.useState<any>(null);
   const [barbeariaExistente, setBarbeariaExistente] = React.useState<any>(null);
@@ -88,8 +94,15 @@ export default function PaginaOnboarding() {
     return () => controle.abort();
   }, [cep]);
 
-  // Dados Etapa 3 (Primeiro membro / profissional)
-  const [primeiroProfissional, setPrimeiroProfissional] = React.useState("");
+  React.useEffect(() => {
+    if (!planoEscolhido) return;
+    gravarPlanoDoTeste(planoEscolhido);
+    (criarClienteSupabaseBrowser().from("planos") as any)
+      .select("id, nome, preco_mensal")
+      .eq("identificador", planoEscolhido)
+      .maybeSingle()
+      .then(({ data }: { data: { id: string; nome: string; preco_mensal: number } | null }) => setDadosPlano(data));
+  }, [planoEscolhido]);
 
   React.useEffect(() => {
     async function verificarSessao() {
@@ -180,7 +193,7 @@ export default function PaginaOnboarding() {
     setEtapa(3);
   };
 
-  const finalizarOnboarding = async () => {
+  const finalizarOnboarding = async (destino: string = "/painel") => {
     setErro(null);
     setCarregando(true);
 
@@ -217,34 +230,32 @@ export default function PaginaOnboarding() {
           setErro("Este identificador (slug) já está em uso por outra barbearia.");
         } else if (rpcError.message.includes("uq_barbearias_documento_cpf")) {
           setErro("Já existe um cadastro com este CPF. Faça login com a conta associada ou use “Esqueci minha senha” para recuperar o acesso.");
+        } else if (rpcError.message.includes("já possui uma barbearia")) {
+          setErro("Você já possui uma barbearia. Para abrir outra unidade, cadastre uma filial em Unidades da Rede (disponível conforme o seu plano).");
         } else {
           setErro(traduzirErro(rpcError, "Não foi possível concluir o cadastro da barbearia."));
         }
         return;
       }
 
-      // Se informou primeiro profissional, cadastrar na tabela de profissionais
-      if (primeiroProfissional.trim() && barbeariaId) {
-        await supabase.from("profissionais").insert({
-          barbearia_id: barbeariaId,
-          nome: primeiroProfissional.trim(),
-          ativo: true,
-        });
-      }
-
       // Concluir onboarding
       await supabase
         .from("barbearias")
-        .update({ onboarding_concluido: true })
+        .update({ onboarding_concluido: true, ...(dadosPlano?.id ? { plano_trial_id: dadosPlano.id } : {}) })
         .eq("id", barbeariaId);
 
-      navigate("/painel");
+      navigate(destino);
     } catch {
       setErro("Falha ao concluir onboarding. Tente novamente.");
     } finally {
       setCarregando(false);
     }
   };
+
+  // Sem plano escolhido, o cadastro começa pela escolha do plano do teste.
+  if (!planoEscolhido) return <Navigate to="/escolher-plano" replace />;
+
+  const retornoOnboarding = encodeURIComponent(rotaOnboarding(planoEscolhido));
 
   if (carregandoSessao) {
     return (
@@ -258,43 +269,60 @@ export default function PaginaOnboarding() {
   // Se o usuário NÃO está logado, orienta para login ou cadastro antes de preencher o formulário
   if (!usuario) {
     return (
-      <div className="flex-1 max-w-xl mx-auto w-full py-12 flex flex-col items-center text-center gap-6">
-        <Store className="h-16 w-16 text-[#B45A2B]" />
+      <div className="flex-1 max-w-5xl mx-auto w-full py-10 flex flex-col items-center text-center gap-8">
+        <PassosCadastro atual={2} />
+        <Store className="h-20 w-20 text-[#B45A2B]" />
 
         <div className="flex flex-col gap-2">
-          <h1 className="text-2xl md:text-3xl font-extrabold tracking-tight">
+          <h1 className="text-3xl md:text-4xl font-extrabold tracking-tight">
             Cadastre sua Barbearia no Barzzo
           </h1>
-          <p className="text-sm opacity-75 max-w-md mx-auto">
+          <p className="text-base opacity-75 max-w-2xl mx-auto">
             Para ativar seu <strong>teste gratuito de 30 dias</strong> e vincular sua barbearia com segurança, você precisa estar conectado à sua conta de parceiro.
           </p>
         </div>
 
+        <div className="w-full flex items-center justify-between gap-3 rounded-xl border border-neutral-200 dark:border-neutral-800 bg-neutral-50/50 dark:bg-neutral-900/50 p-5 text-left text-sm">
+          <div>
+            <span className="opacity-70 block">Plano do teste</span>
+            <strong className="text-lg">{dadosPlano?.nome.replace(/^Plano\s+/i, "") ?? "..."}</strong>
+            {dadosPlano && (
+              <span className="opacity-70">
+                {" "}
+                · depois do teste {new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(dadosPlano.preco_mensal)}/mês
+              </span>
+            )}
+          </div>
+          <Link to="/escolher-plano" className="font-semibold text-[#B45A2B] hover:underline">
+            Trocar
+          </Link>
+        </div>
+
         <div className="w-full flex flex-col sm:flex-row gap-3 justify-center pt-2">
-          <Link to="/entrar?retorno=/onboarding" className="w-full sm:w-auto">
-            <Button variante="principal" tamanho="lg" className="w-full gap-2 min-h-[48px]">
+          <Link to={`/entrar?retorno=${retornoOnboarding}`} className="w-full sm:w-auto">
+            <Button variante="principal" tamanho="lg" className="w-full gap-2 min-h-[56px] px-8 text-base">
               <LogIn className="h-5 w-5" /> Já tenho conta (Entrar)
             </Button>
           </Link>
-          <Link to="/cadastro?retorno=/onboarding" className="w-full sm:w-auto">
-            <Button variante="secundario" tamanho="lg" className="w-full gap-2 min-h-[48px]">
+          <Link to={`/cadastro?retorno=${retornoOnboarding}`} className="w-full sm:w-auto">
+            <Button variante="secundario" tamanho="lg" className="w-full gap-2 min-h-[56px] px-8 text-base">
               <UserPlus className="h-5 w-5" /> Criar conta grátis
             </Button>
           </Link>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 w-full mt-4 text-left">
-          <div className="p-3.5 rounded-xl border border-neutral-200 dark:border-neutral-800 bg-neutral-50/50 dark:bg-neutral-900/50">
-            <span className="font-bold text-xs text-[#B45A2B] block">30 Dias Grátis</span>
-            <span className="text-[11px] opacity-70">Acesso completo sem necessidade de cartão de crédito.</span>
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-5 w-full mt-2 text-left">
+          <div className="p-6 rounded-xl border border-neutral-200 dark:border-neutral-800 bg-neutral-50/50 dark:bg-neutral-900/50">
+            <span className="font-bold text-base text-[#B45A2B] block mb-1">30 Dias Grátis</span>
+            <span className="text-sm opacity-70">Acesso completo sem necessidade de cartão de crédito.</span>
           </div>
-          <div className="p-3.5 rounded-xl border border-neutral-200 dark:border-neutral-800 bg-neutral-50/50 dark:bg-neutral-900/50">
-            <span className="font-bold text-xs text-[#B45A2B] block">Gestão da Equipe</span>
-            <span className="text-[11px] opacity-70">Agendas individuais, serviços e comissões automáticas.</span>
+          <div className="p-6 rounded-xl border border-neutral-200 dark:border-neutral-800 bg-neutral-50/50 dark:bg-neutral-900/50">
+            <span className="font-bold text-base text-[#B45A2B] block mb-1">Gestão da Equipe</span>
+            <span className="text-sm opacity-70">Agendas individuais, serviços e comissões automáticas.</span>
           </div>
-          <div className="p-3.5 rounded-xl border border-neutral-200 dark:border-neutral-800 bg-neutral-50/50 dark:bg-neutral-900/50">
-            <span className="font-bold text-xs text-[#B45A2B] block">Sem Complicação</span>
-            <span className="text-[11px] opacity-70">Seus clientes agendam direto pelo app sem login inicial.</span>
+          <div className="p-6 rounded-xl border border-neutral-200 dark:border-neutral-800 bg-neutral-50/50 dark:bg-neutral-900/50">
+            <span className="font-bold text-base text-[#B45A2B] block mb-1">Sem Complicação</span>
+            <span className="text-sm opacity-70">Seus clientes agendam direto pelo app sem login inicial.</span>
           </div>
         </div>
       </div>
@@ -334,6 +362,7 @@ export default function PaginaOnboarding() {
 
   return (
     <div className="flex-1 max-w-2xl mx-auto w-full py-4 flex flex-col gap-8">
+      <PassosCadastro atual={etapa === 3 ? 4 : 3} />
       {/* Indicador de progresso */}
       <div className="flex flex-col gap-2">
         <div className="flex items-center justify-between">
@@ -594,10 +623,10 @@ export default function PaginaOnboarding() {
           <CardHeader>
             <div className="flex items-center gap-2">
               <Users className="h-5 w-5 text-[#B45A2B]" />
-              <CardTitle className="text-xl">Passo 3: Equipe e Teste Gratuito</CardTitle>
+              <CardTitle className="text-xl">Passo 3: Resumo e Teste Gratuito</CardTitle>
             </div>
             <CardDescription>
-              Cadastre o primeiro profissional da sua equipe. Você pode convidar mais barbeiros a qualquer momento.
+              Confira o resumo do seu cadastro. Você pode convidar mais barbeiros a qualquer momento.
             </CardDescription>
           </CardHeader>
           <CardContent className="flex flex-col gap-6">
@@ -621,19 +650,20 @@ export default function PaginaOnboarding() {
               </div>
             </div>
 
-            <div className="flex flex-col gap-1.5">
-              <Label htmlFor="primeiroProfissional">
-                Adicionar outro barbeiro / profissional (opcional)
-              </Label>
-              <Input
-                id="primeiroProfissional"
-                type="text"
-                placeholder="Ex: Barbeiro Marcos"
-                value={primeiroProfissional}
-                onChange={(e) => setPrimeiroProfissional(e.target.value)}
-              />
+            <div className="flex flex-col gap-2">
+              <span className="text-sm font-semibold">Adicionar outro barbeiro / profissional (opcional)</span>
+              <Button
+                type="button"
+                variante="secundario"
+                tamanho="md"
+                disabled={carregando}
+                onClick={() => finalizarOnboarding("/equipe?novo=1")}
+                className="w-full gap-2 min-h-[48px]"
+              >
+                <UserPlus className="h-5 w-5" /> Cadastrar profissional agora
+              </Button>
               <span className="text-xs opacity-60">
-                Você também pode cadastrar novos membros e gerenciar a equipe a qualquer momento pelo menu Equipe.
+                Conclui o cadastro da barbearia e abre a tela de novo profissional. Você também pode gerenciar a equipe a qualquer momento pelo menu Equipe.
               </span>
             </div>
 
@@ -652,7 +682,7 @@ export default function PaginaOnboarding() {
                 variante="principal"
                 tamanho="md"
                 carregando={carregando}
-                onClick={finalizarOnboarding}
+                onClick={() => finalizarOnboarding()}
               >
                 Concluir e Abrir Painel
               </Button>

@@ -36,10 +36,10 @@ describe("Troca de plano e crédito", () => {
     expect(pedir({ plano: planos.pro, assinaturaAtual: atual, planoAtual: planos.pro }).tipo).toBe("recusada");
   });
 
-  it("no teste agenda Solo e Pro e cobra Growth na hora", () => {
+  it("no teste agenda qualquer plano (Growth e Rede inclusive) e cobra na hora só depois dele", () => {
     const trialFim = "2026-12-30T00:00:00Z";
     expect(pedir({ plano: planos.pro, trialFim })).toMatchObject({ tipo: "agendada", inicioCobranca: "2026-12-30T00:00:00.000Z" });
-    expect(pedir({ trialFim }).tipo).toBe("imediata");
+    expect(pedir({ trialFim })).toMatchObject({ tipo: "agendada", inicioCobranca: "2026-12-30T00:00:00.000Z" });
     expect(pedir({ plano: planos.pro, trialFim: "2026-12-01T00:00:00Z" }).tipo).toBe("imediata");
   });
 });

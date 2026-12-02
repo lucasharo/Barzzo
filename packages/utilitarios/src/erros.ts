@@ -53,7 +53,7 @@ export function traduzirErro(erro: unknown, fallback?: string): string {
   }
 
   if (msgLower.includes("password should be at least")) {
-    return "A senha deve ter pelo menos 6 caracteres.";
+    return "A senha deve ter pelo menos 8 caracteres.";
   }
 
   if (msgLower.includes("user not found")) {

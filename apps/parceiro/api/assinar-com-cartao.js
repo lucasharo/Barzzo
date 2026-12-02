@@ -48,12 +48,11 @@ export default async function handler(req, res) {
     const usuario = await exigirGestorDaBarbearia(req, res, supabase, barbearia_id);
     if (!usuario) return;
 
-    const [{ data: barbearia, error: erroBarbearia }, { data: plano, error: erroPlano }, { data: planoPro }] = await Promise.all([
+    const [{ data: barbearia, error: erroBarbearia }, { data: plano, error: erroPlano }] = await Promise.all([
       supabase.from('barbearias')
         .select('id, nome, email, matriz_id, trial_fim, mercado_pago_customer_id')
         .eq('id', barbearia_id).single(),
       supabase.from('planos').select('*').eq('identificador', plano_identificador).eq('ativo', true).single(),
-      supabase.from('planos').select('ordem').eq('identificador', 'pro').single(),
     ]);
     if (erroBarbearia || !barbearia) return res.status(404).json({ error: 'Barbearia não encontrada.' });
     if (barbearia.matriz_id) return res.status(409).json({ error: 'A assinatura das filiais é gerenciada pela matriz.' });
@@ -77,7 +76,7 @@ export default async function handler(req, res) {
     try {
       pedido = classificarPedido({
         plano, ciclo, assinaturaAtual, planoAtual: assinaturaAtual?.planos,
-        trialFim: barbearia.trial_fim, planoPro,
+        trialFim: barbearia.trial_fim,
       });
     } catch (error) {
       return res.status(400).json({ error: error.message });
@@ -86,8 +85,12 @@ export default async function handler(req, res) {
 
     // Assinar durante o teste um plano com menos profissionais exige já estar dentro do limite.
     if (pedido.tipo === 'agendada' && plano.limite_profissionais !== null) {
+      // A contagem é da rede inteira (matriz e filiais); a mesma pessoa em duas unidades conta uma vez.
+      const { data: unidades, error: erroUnidades } = await supabase.from('barbearias')
+        .select('id').or(`id.eq.${barbearia_id},matriz_id.eq.${barbearia_id}`);
+      if (erroUnidades) throw new Error('Não foi possível conferir as unidades.');
       const { data: profissionais, error } = await supabase.from('profissionais')
-        .select('id, usuario_id').eq('barbearia_id', barbearia_id).eq('ativo', true);
+        .select('id, usuario_id').in('barbearia_id', unidades.map((u) => u.id)).eq('ativo', true);
       if (error) throw new Error('Não foi possível conferir os profissionais.');
       if (new Set(profissionais.map((p) => p.usuario_id || p.id)).size > plano.limite_profissionais) {
         return res.status(409).json({ error: `O ${plano.nome} permite até ${plano.limite_profissionais} profissional(is). Desative os excedentes ou escolha um plano maior.` });
@@ -153,7 +156,7 @@ export default async function handler(req, res) {
       method: 'POST',
       headers: { Authorization: `Bearer ${mpAccessToken}`, 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        reason: `Barzzo - ${plano.nome} (${ciclo === 'semestral' ? 'Semestral' : 'Mensal'})`,
+        reason: `Barzzo - ${plano.nome} (${ciclo === 'semestral' ? 'Semestral' : ciclo === 'anual' ? 'Anual' : 'Mensal'})`,
         external_reference: referencia,
         payer_email: emailPagador,
         card_token_id: card_token,

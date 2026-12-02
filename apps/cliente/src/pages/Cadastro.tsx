@@ -235,7 +235,7 @@ export default function PaginaCadastro() {
 
             <div className="flex flex-col gap-1.5">
               <Label htmlFor="senha" obrigatorio>
-                Senha (mínimo 6 caracteres)
+                Senha (mínimo 8 caracteres)
               </Label>
               <Input
                 id="senha"

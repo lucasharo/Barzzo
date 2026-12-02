@@ -20,10 +20,8 @@ import {
   Settings2,
   Bell,
   LogOut,
-  SlidersHorizontal,
   LogIn,
   Store,
-  Home,
   Building2,
   Award,
 } from "lucide-react";
@@ -180,15 +178,24 @@ export function NavegacaoParceiro() {
     },
   ];
 
-  // Itens mais usados exibidos diretamente na barra superior em desktop
+  // Mesmos atalhos na barra superior (md+) e na barra inferior (< md); o resto fica no Menu.
   const itensDesktopTopo = [
     { href: "/painel", rotulo: "Painel" },
     { href: "/agenda", rotulo: "Agenda" },
     { href: "/clientes", rotulo: "Clientes" },
-    { href: "/servicos", rotulo: "Serviços" },
     { href: "/relatorios", rotulo: "Relatórios" },
-    { href: "/assinatura", rotulo: "Assinatura" },
   ];
+
+  const botaoMenuTopo = (
+    <button
+      type="button"
+      onClick={() => setDrawerAberto(true)}
+      className="flex items-center gap-1.5 px-3 py-1.5 rounded-md text-sm font-medium hover:bg-neutral-100 dark:hover:bg-neutral-900 transition-colors"
+    >
+      <Menu className="h-4 w-4" />
+      Menu
+    </button>
+  );
 
   return (
     <>
@@ -222,7 +229,7 @@ export function NavegacaoParceiro() {
 
             {/* Menu Horizontal Desktop (telas >= lg) */}
             {ehSomenteInfluenciador ? (
-              <nav className="hidden lg:flex items-center gap-1 text-sm font-medium">
+              <nav className="hidden md:flex items-center gap-1 text-sm font-medium">
                 <Link
                   to="/influenciador/painel"
                   className={`px-3 py-1.5 rounded-md transition-colors ${
@@ -231,11 +238,12 @@ export function NavegacaoParceiro() {
                       : "hover:bg-neutral-100 dark:hover:bg-neutral-900"
                   }`}
                 >
-                  Painel do Influenciador
+                  Painel
                 </Link>
+                {botaoMenuTopo}
               </nav>
             ) : usuario ? (
-              <nav className="hidden lg:flex items-center gap-1 text-sm font-medium">
+              <nav className="hidden md:flex items-center gap-1 text-sm font-medium">
                 {itensDesktopTopo.map((item) => {
                   const ativo = pathname === item.href || pathname.startsWith(`${item.href}/`);
                   return (
@@ -253,46 +261,14 @@ export function NavegacaoParceiro() {
                   );
                 })}
 
-                {/* Botão para abrir gaveta completa de opções no desktop */}
-                <button
-                  type="button"
-                  onClick={() => setDrawerAberto(true)}
-                  className="flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-semibold text-neutral-600 dark:text-neutral-300 hover:bg-neutral-100 dark:hover:bg-neutral-900 transition-colors"
-                  title="Ver todas as ferramentas e cadastros"
-                >
-                  <SlidersHorizontal className="h-3.5 w-3.5" />
-                  Mais
-                </button>
+                {botaoMenuTopo}
               </nav>
-            ) : (
-              <nav className="hidden lg:flex items-center gap-2 text-sm font-medium">
-                <Link
-                  to="/"
-                  className={`px-3 py-1.5 rounded-md transition-colors ${
-                    pathname === "/"
-                      ? "text-[#B45A2B] font-semibold"
-                      : "hover:bg-neutral-100 dark:hover:bg-neutral-900"
-                  }`}
-                >
-                  Início
-                </Link>
-                <Link
-                  to="/onboarding"
-                  className={`px-3 py-1.5 rounded-md transition-colors ${
-                    pathname === "/onboarding"
-                      ? "text-[#B45A2B] font-semibold"
-                      : "hover:bg-neutral-100 dark:hover:bg-neutral-900"
-                  }`}
-                >
-                  Cadastrar Barbearia
-                </Link>
-              </nav>
-            )}
+            ) : null}
           </div>
 
           <div className="flex items-center gap-2">
             {!usuario && (
-              <div className="hidden lg:flex items-center gap-2">
+              <div className="flex items-center gap-2">
                 <Link to="/entrar">
                   <Button
                     variante="principal"
@@ -305,42 +281,7 @@ export function NavegacaoParceiro() {
               </div>
             )}
 
-            {usuario && unidades.length > 1 && unidadeAtual && !ehSomenteInfluenciador && (
-              <div className="hidden lg:block w-52">
-                <Seletor
-                  valor={unidadeAtual.id}
-                  aoMudar={(id) => trocarUnidade(id)}
-                  opcoes={opcoesUnidades}
-                  icone={<Building2 className="h-4 w-4" />}
-                  tamanho="sm"
-                  className="w-full"
-                />
-              </div>
-            )}
-
-            {usuario && (
-              <Button
-                variante="fantasma"
-                tamanho="sm"
-                onClick={lidarComLogout}
-                className="hidden lg:inline-flex text-xs"
-                leftIcon={<LogOut className="h-3.5 w-3.5" />}
-              >
-                Sair
-              </Button>
-            )}
-
             <ThemeToggle />
-
-            {/* Botão Hambúrguer Mobile/Tablet (telas < lg) */}
-            <button
-              type="button"
-              onClick={() => setDrawerAberto(true)}
-              className="flex lg:hidden h-11 w-11 min-h-[44px] min-w-[44px] items-center justify-center rounded-lg text-neutral-700 dark:text-neutral-200 hover:bg-neutral-100 dark:hover:bg-neutral-900 transition-colors"
-              aria-label="Abrir menu de navegação"
-            >
-              <Menu className="h-6 w-6" />
-            </button>
           </div>
         </div>
       </header>
@@ -370,30 +311,7 @@ export function NavegacaoParceiro() {
             >
               Sair do Painel
             </Button>
-          ) : (
-            <div className="flex flex-col gap-2 w-full">
-              <Link to="/entrar" className="w-full">
-                <Button
-                  variante="principal"
-                  tamanho="md"
-                  className="w-full gap-2"
-                  leftIcon={<LogIn className="h-4 w-4" />}
-                >
-                  Entrar na Minha Conta
-                </Button>
-              </Link>
-              <Link to="/onboarding" className="w-full">
-                <Button
-                  variante="secundario"
-                  tamanho="md"
-                  className="w-full gap-2"
-                  leftIcon={<Store className="h-4 w-4" />}
-                >
-                  Cadastrar Barbearia
-                </Button>
-              </Link>
-            </div>
-          )
+          ) : null
         }
       >
         {ehSomenteInfluenciador ? (
@@ -472,46 +390,11 @@ export function NavegacaoParceiro() {
               </div>
             ))}
           </div>
-        ) : (
-          <div className="flex flex-col gap-3 py-2">
-            <Link
-              to="/"
-              className={`flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-colors ${
-                pathname === "/"
-                  ? "bg-[#B45A2B]/10 text-[#B45A2B] font-semibold"
-                  : "hover:bg-neutral-100 dark:hover:bg-neutral-900"
-              }`}
-            >
-              <Home className="h-5 w-5 opacity-70" />
-              Página Inicial
-            </Link>
-            <Link
-              to="/onboarding"
-              className={`flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-colors ${
-                pathname === "/onboarding"
-                  ? "bg-[#B45A2B]/10 text-[#B45A2B] font-semibold"
-                  : "hover:bg-neutral-100 dark:hover:bg-neutral-900"
-              }`}
-            >
-              <Store className="h-5 w-5 opacity-70" />
-              Cadastrar Barbearia (30 dias grátis)
-            </Link>
-            <Link
-              to="/entrar"
-              className={`flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-colors ${
-                pathname === "/entrar"
-                  ? "bg-[#B45A2B]/10 text-[#B45A2B] font-semibold"
-                  : "hover:bg-neutral-100 dark:hover:bg-neutral-900"
-              }`}
-            >
-              <LogIn className="h-5 w-5 opacity-70" />
-              Fazer Login
-            </Link>
-          </div>
-        )}
+        ) : null}
       </Drawer>
 
       {/* Bottom Navigation Bar Mobile (< md) */}
+      {usuario && (
       <BottomNav>
         {ehSomenteInfluenciador ? (
           <>
@@ -561,29 +444,9 @@ export function NavegacaoParceiro() {
               onClick={() => setDrawerAberto(true)}
             />
           </>
-        ) : (
-          <>
-            <BottomNavItem
-              icone={Home}
-              rotulo="Início"
-              ativo={pathname === "/"}
-              onClick={() => navigate("/")}
-            />
-            <BottomNavItem
-              icone={Store}
-              rotulo="Cadastrar"
-              ativo={pathname === "/onboarding" || pathname === "/cadastro"}
-              onClick={() => navigate("/onboarding")}
-            />
-            <BottomNavItem
-              icone={LogIn}
-              rotulo="Entrar"
-              ativo={pathname === "/entrar"}
-              onClick={() => navigate("/entrar")}
-            />
-          </>
-        )}
+        ) : null}
       </BottomNav>
+      )}
     </>
   );
 }

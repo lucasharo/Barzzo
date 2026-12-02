@@ -14,6 +14,10 @@ export function formatarAcaoAuditoria(acao: string): string {
       return "Barbearia Suspensa";
     case "reativar_barbearia":
       return "Barbearia Reativada";
+    case "vincular_filial":
+      return "Unidade Vinculada à Rede";
+    case "desvincular_filial":
+      return "Unidade Desvinculada da Rede";
     case "bloquear_avaliacao":
       return "Avaliação Bloqueada";
     default:

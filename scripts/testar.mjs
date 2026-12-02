@@ -108,7 +108,7 @@ console.log("▶ Executando testes: Validações Zod (Auth e Usuário)...");
 
 const esquemaLogin = z.object({
   email: z.string().trim().min(1, "E-mail é obrigatório").email("Informe um e-mail válido"),
-  senha: z.string().min(6, "A senha deve ter no mínimo 6 caracteres"),
+  senha: z.string().min(1, "Senha é obrigatória"),
 });
 
 const esquemaCadastro = z
@@ -123,8 +123,8 @@ const esquemaCadastro = z
       },
       { message: "Telefone deve ter 10 ou 11 dígitos com DDD" }
     ),
-    senha: z.string().min(6, "A senha deve ter no mínimo 6 caracteres"),
-    confirmarSenha: z.string().min(6),
+    senha: z.string().min(8, "A senha deve ter no mínimo 8 caracteres"),
+    confirmarSenha: z.string().min(8),
   })
   .refine((dados) => dados.senha === dados.confirmarSenha, {
     message: "As senhas não conferem",

@@ -29,12 +29,12 @@ export function calcularCredito(assinatura, agora = new Date()) {
 
 /**
  * Decide como tratar o pedido de assinatura.
- * - agendada: Solo ou Pro durante o teste, cobra ao fim do teste.
- * - imediata: nova assinatura ou Growth/Rede durante o teste.
+ * - agendada: qualquer plano durante o teste, cobra ao fim do teste (todos os planos têm teste grátis).
+ * - imediata: nova assinatura fora do teste.
  * - upgrade: troca imediata com crédito.
  * - recusada: já é a assinatura atual, ou a troca só vale após o período pago.
  */
-export function classificarPedido({ plano, ciclo, assinaturaAtual, planoAtual, trialFim, planoPro, agora = new Date() }) {
+export function classificarPedido({ plano, ciclo, assinaturaAtual, planoAtual, trialFim, agora = new Date() }) {
   const valorRecorrente = precoDoPlano(plano, ciclo);
   const vigente = assinaturaAtual && new Date(assinaturaAtual.data_fim) > agora ? assinaturaAtual : null;
 
@@ -55,7 +55,7 @@ export function classificarPedido({ plano, ciclo, assinaturaAtual, planoAtual, t
   }
 
   const emTeste = trialFim && new Date(trialFim) > agora;
-  if (emTeste && Number(plano.ordem) <= Number(planoPro?.ordem ?? 2)) {
+  if (emTeste) {
     return { tipo: 'agendada', valorRecorrente, credito: 0, cobranca: valorRecorrente, inicioCobranca: new Date(trialFim).toISOString() };
   }
   return { tipo: 'imediata', valorRecorrente, credito: 0, cobranca: valorRecorrente };

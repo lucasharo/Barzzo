@@ -1,10 +1,13 @@
 import * as React from "react";
-import { Link, Navigate } from "react-router-dom";
+import { Link, Navigate, useNavigate } from "react-router-dom";
 import { Button, Card, CardContent, CardHeader, CardTitle, CardDescription, LoadingSpinner } from "@barzzo/ui";
 import { criarClienteSupabaseBrowser } from "@barzzo/supabase";
+import { SeletorPlanos } from "../components/SeletorPlanos";
+import { gravarPlanoDoTeste, rotaOnboarding } from "../lib/plano-teste";
 import { Store, Users, Calendar, ArrowRight, LogIn, CheckCircle2 } from "lucide-react";
 
 export default function PaginaInicialParceiro() {
+  const navigate = useNavigate();
   // Quem já está logado vai direto para o painel; a página de apresentação é só para visitantes.
   const [sessao, setSessao] = React.useState<"verificando" | "logado" | "visitante">("verificando");
 
@@ -45,7 +48,7 @@ export default function PaginaInicialParceiro() {
         </p>
 
         <div className="flex flex-col sm:flex-row gap-3 w-full justify-center pt-3">
-          <Link to="/onboarding" className="w-full sm:w-auto">
+          <Link to="/escolher-plano" className="w-full sm:w-auto">
             <Button variante="principal" tamanho="lg" className="w-full gap-2 min-h-[48px]">
               Cadastrar Minha Barbearia <ArrowRight className="h-5 w-5" />
             </Button>
@@ -65,6 +68,26 @@ export default function PaginaInicialParceiro() {
           <CheckCircle2 className="h-4 w-4" />
           <span>30 dias de teste gratuito sem necessidade de cartão</span>
         </div>
+      </section>
+
+      {/* Planos */}
+      <section id="planos" className="flex flex-col gap-6" aria-labelledby="planos-titulo">
+        <div className="text-center flex flex-col gap-2">
+          <h2 id="planos-titulo" className="text-2xl font-extrabold tracking-tight">
+            Planos para o tamanho da sua barbearia
+          </h2>
+          <p className="text-sm opacity-70">Teste qualquer plano por 30 dias, sem cartão. Cancele quando quiser.</p>
+        </div>
+        <SeletorPlanos
+          modo="inicio"
+          aoEscolher={(plano) => {
+            gravarPlanoDoTeste(plano.identificador);
+            navigate(rotaOnboarding(plano.identificador));
+          }}
+        />
+        <p className="text-xs opacity-60 text-center">
+          Direito de desistência: reembolso integral em até 7 dias. Depois disso, sem reembolso, mas o acesso continua até o fim do período pago.
+        </p>
       </section>
 
       {/* Papéis e Recursos */}

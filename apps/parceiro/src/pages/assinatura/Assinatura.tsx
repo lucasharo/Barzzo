@@ -18,7 +18,7 @@ import { criarClienteSupabaseBrowser } from "@barzzo/supabase";
 import { obterMembroAtual } from "../../lib/unidade-atual";
 import { chamarApi } from "../../lib/api";
 import type { Barbearia, Plano, Assinatura, CicloAssinatura } from "@barzzo/tipos";
-import { verificarAcessoPlano } from "@barzzo/dominio";
+import { verificarAcessoPlano, calcularPrecoMensalEquivalente, calcularEconomiaCiclo, MESES_POR_CICLO } from "@barzzo/dominio";
 import { traduzirErro, formatarData } from "@barzzo/utilitarios";
 import {
   CreditCard,
@@ -327,19 +327,22 @@ export default function PaginaAssinaturaParceiro() {
     verificarAcessoPlano("trial", barbearia.trial_fim).acessoPermitido;
   const ativa = barbearia.status_assinatura === "ativa" || barbearia.status_assinatura === "ativo";
   const diasRestantes = calcularDiasRestantes(assinaturaAtual?.data_fim || barbearia.trial_fim);
-  const planoAtualId = assinaturaAtual?.plano_id || (emTrial ? planos.find((p) => p.identificador === "pro")?.id : null);
+  // Durante o teste, o plano atual é o escolhido no cadastro (barbearias antigas: Pro).
+  const planoDoTesteId = barbearia.plano_trial_id || planos.find((p) => p.identificador === "pro")?.id;
+  const planoAtualId = assinaturaAtual?.plano_id || (emTrial ? planoDoTesteId : null);
   const planoAtual = planos.find((p) => p.id === planoAtualId);
   const ordemAtual = planoAtual?.ordem ?? 0;
 
-  const precoNovoPlano = planoAlvo
-    ? ciclo === "semestral"
-      ? planoAlvo.preco_semestral
-      : planoAlvo.preco_mensal
-    : 0;
+  const precoDoCiclo = (plano: Plano, c: CicloAssinatura) =>
+    c === "anual" ? plano.preco_anual : c === "semestral" ? plano.preco_semestral : plano.preco_mensal;
+  const nomeDoCiclo = (c: CicloAssinatura) => (c === "anual" ? "Anual" : c === "semestral" ? "Semestral" : "Mensal");
+  const textoMeses = (c: CicloAssinatura) => `${MESES_POR_CICLO[c]} meses`;
+
+  const precoNovoPlano = planoAlvo ? precoDoCiclo(planoAlvo, ciclo) : 0;
 
   let creditoRestante = 0;
   if (assinaturaAtual && ativa && planoAlvo && planoAlvo.id !== assinaturaAtual.plano_id) {
-    const diasTotais = assinaturaAtual.ciclo === "semestral" ? 180 : 30;
+    const diasTotais = assinaturaAtual.ciclo === "anual" ? 365 : assinaturaAtual.ciclo === "semestral" ? 180 : 30;
     const valorDiario = Number(assinaturaAtual.valor) / diasTotais;
     creditoRestante = Math.min(
       Number(assinaturaAtual.valor),
@@ -504,13 +507,29 @@ export default function PaginaAssinaturaParceiro() {
           >
             Semestral
             <span className="text-[10px] px-1.5 py-0.5 rounded bg-white/20 uppercase font-black">
-              Economize
+              1 mês grátis
+            </span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setCiclo("anual")}
+            className={`px-5 py-2 rounded-lg text-xs font-bold transition-all min-h-[44px] flex items-center gap-1.5 ${
+              ciclo === "anual"
+                ? "bg-[#B45A2B] text-white shadow-sm"
+                : "opacity-60 hover:opacity-100"
+            }`}
+          >
+            Anual
+            <span className="text-[10px] px-1.5 py-0.5 rounded bg-white/20 uppercase font-black">
+              2 meses grátis
             </span>
           </button>
         </div>
         <span className="text-xs opacity-60">
-          {ciclo === "semestral"
-            ? "Pagamento a cada 6 meses com até 17% de economia"
+          {ciclo === "anual"
+            ? "Pagamento a cada 12 meses: você paga 10 mensalidades e ganha 2 meses (17% de economia)"
+            : ciclo === "semestral"
+            ? "Pagamento a cada 6 meses: você paga 5 mensalidades e ganha 1 mês (17% de economia)"
             : "Cobrança mensal sem fidelidade"}
         </span>
       </div>
@@ -520,14 +539,14 @@ export default function PaginaAssinaturaParceiro() {
         {planos.map((plano) => {
           const ehPlanoAtual =
             (ativa && assinaturaAtual?.plano_id === plano.id) ||
-            (emTrial && plano.identificador === "pro");
+            (emTrial && plano.id === planoDoTesteId);
           const ehUpgrade = plano.ordem > ordemAtual;
           const ehDowngrade = plano.ordem < ordemAtual;
           const downgradeBloqueado = ehDowngrade && diasRestantes > 7 && !emTrial;
 
-          const preco = ciclo === "semestral" ? plano.preco_semestral : plano.preco_mensal;
-          const precoMesEquivalente =
-            ciclo === "semestral" ? Number((plano.preco_semestral / 6).toFixed(2)) : plano.preco_mensal;
+          const preco = precoDoCiclo(plano, ciclo);
+          const precoMesEquivalente = calcularPrecoMensalEquivalente(preco, ciclo);
+          const economia = calcularEconomiaCiclo(plano.preco_mensal, preco, ciclo);
 
           return (
             <Card
@@ -560,7 +579,8 @@ export default function PaginaAssinaturaParceiro() {
 
                   {ciclo !== "mensal" && (
                     <span className="text-[11px] opacity-60">
-                      Total: {formatarMoeda(preco)} por {ciclo === "semestral" ? "6 meses" : "12 meses"}
+                      Total: {formatarMoeda(preco)} por {textoMeses(ciclo)}
+                      {economia.economiaTotal > 0 && ` (economia de ${formatarMoeda(economia.economiaTotal)})`}
                     </span>
                   )}
                 </div>
@@ -676,7 +696,7 @@ export default function PaginaAssinaturaParceiro() {
           setErroPagamento(null);
         }}
         titulo={`Assinar ${planoAlvo?.nome || "Plano"}`}
-        descricao={`Ciclo ${ciclo === "semestral" ? "Semestral" : ciclo === "anual" ? "Anual" : "Mensal"} com renovação automática`}
+        descricao={`Ciclo ${nomeDoCiclo(ciclo)} com renovação automática`}
         tamanho="md"
       >
         {planoAlvo && (
@@ -684,7 +704,7 @@ export default function PaginaAssinaturaParceiro() {
             {/* Demonstrativo da cobrança inicial e das próximas renovações */}
             <div className="p-4 rounded-xl bg-neutral-100 dark:bg-neutral-800/80 border border-neutral-200 dark:border-neutral-700 flex flex-col gap-2.5 text-xs">
               <div className="flex items-center justify-between">
-                <span>Valor integral do ciclo ({ciclo}):</span>
+                <span>Valor integral do ciclo ({nomeDoCiclo(ciclo).toLowerCase()}):</span>
                 <span className="font-semibold">{formatarMoeda(precoNovoPlano)}</span>
               </div>
 
