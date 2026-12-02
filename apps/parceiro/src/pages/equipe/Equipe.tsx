@@ -30,6 +30,8 @@ export default function PaginaEquipe() {
   const [profissionais, setProfissionais] = React.useState<Profissional[]>([]);
   const [membros, setMembros] = React.useState<MembroBarbearia[]>([]);
   const [profissionaisComHorarioAtivo, setProfissionaisComHorarioAtivo] = React.useState<Set<string>>(new Set());
+  // Uso do limite de profissionais do plano (rede inteira, igual à regra do banco).
+  const [uso, setUso] = React.useState<{ plano: string; limite: number | null; ativos: number } | null>(null);
   const [searchParams] = useSearchParams();
   // `?novo=1` (vindo do cadastro da barbearia) já abre o formulário de novo profissional.
   const [mostrarFormulario, setMostrarFormulario] = React.useState(searchParams.get("novo") === "1");
@@ -57,6 +59,13 @@ export default function PaginaEquipe() {
 
       if (membro?.barbearia_id) {
         setBarbeariaId(membro.barbearia_id);
+
+        // Uso do limite do plano
+        const { data: usoDb } = await (supabase.rpc as any)("uso_limite_profissionais", {
+          p_barbearia_id: membro.barbearia_id,
+        });
+        const linhaUso = Array.isArray(usoDb) ? usoDb[0] : null;
+        setUso(linhaUso ? { plano: linhaUso.plano, limite: linhaUso.limite, ativos: linhaUso.ativos } : null);
 
         // Buscar profissionais
         const { data: profsDb } = await supabase
@@ -104,9 +113,11 @@ export default function PaginaEquipe() {
     carregarEquipe();
   }, [carregarEquipe]);
 
+  const limiteAtingido = uso !== null && uso.limite !== null && uso.ativos >= uso.limite;
+
   const lidarComCriarProfissional = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!barbeariaId) return;
+    if (!barbeariaId || limiteAtingido) return;
 
     setErro(null);
     setSucesso(null);
@@ -185,6 +196,7 @@ export default function PaginaEquipe() {
             variante="principal"
             tamanho="sm"
             onClick={() => setMostrarFormulario(!mostrarFormulario)}
+            disabled={limiteAtingido && !mostrarFormulario}
             className="flex-1 sm:flex-initial min-h-[44px]"
           >
             <UserPlus className="h-4 w-4 mr-1.5" />
@@ -192,6 +204,39 @@ export default function PaginaEquipe() {
           </Button>
         </div>
       </div>
+
+      {uso && (
+        <div
+          role="status"
+          className={`flex flex-col sm:flex-row sm:items-center justify-between gap-2 rounded-xl border p-3.5 text-sm ${
+            limiteAtingido
+              ? "border-[#DC2626]/30 bg-[#DC2626]/10"
+              : "border-neutral-200 dark:border-neutral-800 bg-neutral-50/50 dark:bg-neutral-900/50"
+          }`}
+        >
+          <div className="flex items-center gap-2">
+            <Users className={`h-4 w-4 shrink-0 ${limiteAtingido ? "text-[#DC2626]" : "text-[#B45A2B]"}`} />
+            <span>
+              <strong>
+                {uso.limite === null ? `${uso.ativos} profissionais` : `${uso.ativos} de ${uso.limite} profissionais`}
+              </strong>{" "}
+              <span className="opacity-70">
+                no {uso.plano}
+                {uso.limite === null ? " (sem limite)" : ""}
+              </span>
+            </span>
+          </div>
+          {limiteAtingido && (
+            <span className="text-xs">
+              Limite do plano atingido.{" "}
+              <Link to="/assinatura" className="font-semibold text-[#B45A2B] hover:underline">
+                Fazer upgrade
+              </Link>{" "}
+              para adicionar mais profissionais.
+            </span>
+          )}
+        </div>
+      )}
 
       {erro && (
         <Alert variante="erro">
@@ -282,6 +327,7 @@ export default function PaginaEquipe() {
                   variante="principal"
                   tamanho="md"
                   carregando={salvando}
+                  disabled={limiteAtingido}
                 >
                   Salvar Profissional
                 </Button>
