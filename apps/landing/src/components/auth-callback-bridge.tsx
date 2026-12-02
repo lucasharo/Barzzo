@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import { resolverUrlApp } from "../lib/urls-apps";
 
 /**
  * Ponte de redirecionamento de autenticação.
@@ -25,15 +26,11 @@ export function AuthCallbackBridge() {
 
     if (!temAuth) return;
 
-    const isLocal =
-      window.location.hostname === "localhost" ||
-      window.location.hostname === "127.0.0.1";
-
-    const partnerHost = isLocal
-      ? "http://localhost:3002"
-      : window.location.hostname.includes("vercel.app")
-      ? "https://barzzo-parceiro-dev.vercel.app"
-      : "https://parceiro.barzzo.io";
+    const partnerHost = resolverUrlApp(
+      "parceiro",
+      window.location.hostname,
+      window.location.protocol
+    );
 
     const destino = `${partnerHost}/influenciador/cadastro${search}${hash}`;
     window.location.replace(destino);

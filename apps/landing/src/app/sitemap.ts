@@ -8,11 +8,5 @@ export default function sitemap(): MetadataRoute.Sitemap {
       changeFrequency: "weekly",
       priority: 1,
     },
-    {
-      url: "https://barzzo.io/barbearias",
-      lastModified: new Date(),
-      changeFrequency: "daily",
-      priority: 0.9,
-    },
   ];
 }
