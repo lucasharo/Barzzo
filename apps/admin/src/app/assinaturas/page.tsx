@@ -19,6 +19,7 @@ export default function PaginaAssinaturasAdmin() {
   const [carregando, setCarregando] = React.useState(true);
   const [assinaturas, setAssinaturas] = React.useState<any[]>([]);
   const [erro, setErro] = React.useState<string | null>(null);
+  const [avisoSessao, setAvisoSessao] = React.useState<string | null>(null);
 
   React.useEffect(() => {
     async function carregarAssinaturas() {
@@ -33,6 +34,18 @@ export default function PaginaAssinaturasAdmin() {
 
         if (erroDb) throw erroDb;
         setAssinaturas(assDb || []);
+
+        // O banco devolve lista vazia (sem erro) quando a sessão não é de admin ou expirou.
+        // Distinguir isso de "não há assinaturas" evita um diagnóstico enganoso.
+        if (!assDb || assDb.length === 0) {
+          const { data: sessao } = await supabase.auth.getSession();
+          const email = sessao.session?.user?.email;
+          setAvisoSessao(
+            email
+              ? `Nenhuma assinatura liberada para a conta ${email}. Se existem assinaturas cadastradas, essa conta não é reconhecida como admin pelo banco.`
+              : "Sessão expirada ou ausente. Saia e entre novamente no Admin."
+          );
+        }
       } catch {
         setErro("Não foi possível carregar as assinaturas ativas.");
       } finally {
@@ -88,7 +101,7 @@ export default function PaginaAssinaturasAdmin() {
                 ) : assinaturas.length === 0 ? (
                   <tr>
                     <td colSpan={6} className="p-12 text-center opacity-60">
-                      Nenhuma assinatura paga registrada no momento.
+                      {avisoSessao ?? "Nenhuma assinatura paga registrada no momento."}
                     </td>
                   </tr>
                 ) : (
